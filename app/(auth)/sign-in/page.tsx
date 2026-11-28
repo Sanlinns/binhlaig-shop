@@ -34,12 +34,10 @@ function SignInForm() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ shopCode, username, password }),
       });
-
       if (response.ok) {
-        window.location.assign("/shop");
+        window.location.replace("/dashboard");
         return;
       }
-
       const data = await response.json().catch(() => null);
       setError(typeof data?.message === "string" ? data.message : connectionError);
     } catch {
