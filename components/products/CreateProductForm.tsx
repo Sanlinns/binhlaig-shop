@@ -74,6 +74,7 @@ const INITIAL_FORM: ProductForm = {
 const CATEGORIES = [
   { value: "BARCODE_PRODUCT", label: "Barcode Product" },
   { value: "VEGETABLE", label: "ဟင်းသီးဟင်းရွက်" },
+  { value: "Daily_Necessity", label: "နေ့စဥ်စားသုံးကုန်ပစ္စည်း" },
   { value: "FRESH_FRUIT", label: "သစ်သီး" },
   { value: "MEAT", label: "အသား" },
   { value: "FISH", label: "ငါး" },

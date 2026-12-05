@@ -115,6 +115,8 @@ const primaryButton =
   "bg-blue-600 px-5 font-semibold text-white " +
   "hover:bg-blue-700 disabled:opacity-40";
 
+const CART_PAGE_SIZE = 5;
+
 const PAGE_SIZES = [24, 48, 72] as const;
 
 const categoryLabels: Record<string, string> = {
@@ -140,6 +142,8 @@ export default function MiniShopPOS({
   const [cart, setCart] =
     useState<POSCartLine[]>([]);
   const nextLineId = useRef(1);
+  const [cartPage, setCartPage] = useState(1);
+  const [paymentPage, setPaymentPage] = useState(1);
 
   const [selectedProduct, setSelectedProduct] =
     useState<POSProduct | null>(null);
@@ -194,6 +198,11 @@ export default function MiniShopPOS({
     useRef<HTMLInputElement>(null);
 
   const total = getCartTotal(cart);
+  const cartPages = Math.max(1, Math.ceil(cart.length / CART_PAGE_SIZE));
+  const currentCartPage = Math.min(cartPage, cartPages);
+  const currentPaymentPage = Math.min(paymentPage, cartPages);
+  const visibleCart = cart.slice((currentCartPage - 1) * CART_PAGE_SIZE, currentCartPage * CART_PAGE_SIZE);
+  const visiblePaymentCart = cart.slice((currentPaymentPage - 1) * CART_PAGE_SIZE, currentPaymentPage * CART_PAGE_SIZE);
 
   const cashAmount = Number(cashGiven || 0);
 
@@ -340,6 +349,7 @@ export default function MiniShopPOS({
     setCart((previous) => existing
       ? previous.map((item) => item.lineId === existing.lineId ? nextItem : item)
       : [...previous, nextItem]);
+    if (!existing) setCartPage(Math.ceil((cart.length + 1) / CART_PAGE_SIZE));
     closeProductDialog();
   }
 
@@ -353,6 +363,7 @@ export default function MiniShopPOS({
 
     invalidateRequest();
 
+    setCartPage(Math.min(currentCartPage, Math.max(1, Math.ceil((cart.length - 1) / CART_PAGE_SIZE))));
     setCart((previous) =>
       previous.filter(
         (item) => item.lineId !== id
@@ -371,6 +382,8 @@ export default function MiniShopPOS({
     invalidateRequest();
 
     setCart([]);
+    setCartPage(1);
+    setPaymentPage(1);
     setError("");
 
     searchRef.current?.focus();
@@ -471,6 +484,7 @@ export default function MiniShopPOS({
     setPaymentMethod("CASH");
     setCashGiven(String(total));
     setPaymentVerified(false);
+    setPaymentPage(1);
     setPaymentOpen(true);
 
     invalidateRequest();
@@ -595,6 +609,8 @@ export default function MiniShopPOS({
       });
 
       setCart([]);
+    setCartPage(1);
+    setPaymentPage(1);
       setPaymentOpen(false);
       setUncertain(false);
 
@@ -892,9 +908,9 @@ export default function MiniShopPOS({
           </div>
 
           {/* Cart List */}
-          <div className="min-h-56 max-h-[45vh] space-y-3 overflow-y-auto p-3">
+          <div className="min-h-0 max-h-[44dvh] space-y-2 overflow-y-auto overscroll-contain p-3">
 
-            {cart.map((item) => (
+            {visibleCart.map((item) => (
               <div
                 key={item.lineId}
                 className="rounded-xl bg-white p-3 ring-1 ring-black/5 dark:bg-white/5 dark:ring-white/5"
@@ -969,6 +985,17 @@ export default function MiniShopPOS({
             )}
 
           </div>
+
+          {cart.length > 0 && (
+              <nav aria-label="Cart" className="flex items-center justify-between gap-2 border-t border-neutral-200/70 px-3 py-2 dark:border-white/10">
+                <button type="button" aria-label="Previous Cart page" disabled={locked || currentCartPage === 1} onClick={() => setCartPage(currentCartPage - 1)} className={`${buttonClass} min-h-12 min-w-12 touch-manipulation`}><ChevronLeft size={20} /></button>
+                <div className="min-w-0 text-center tabular-nums" aria-live="polite">
+                  <p className="text-xs font-semibold">{(currentCartPage - 1) * CART_PAGE_SIZE + 1}–{Math.min(currentCartPage * CART_PAGE_SIZE, cart.length)} / {cart.length}</p>
+                  <p className="text-[11px] text-neutral-500">Page {currentCartPage} / {cartPages}</p>
+                </div>
+                <button type="button" aria-label="Next Cart page" disabled={locked || currentCartPage === cartPages} onClick={() => setCartPage(currentCartPage + 1)} className={`${buttonClass} min-h-12 min-w-12 touch-manipulation`}><ChevronRight size={20} /></button>
+              </nav>
+            )}
 
           {/* Checkout Summary */}
           <div className="space-y-4 border-t border-neutral-200/70 p-4 dark:border-white/10">
@@ -1047,21 +1074,16 @@ export default function MiniShopPOS({
         />
       )}
 
-      {/* Payment Dialog */}
+      {/* Payment Dialog — tablet responsive */}
       {paymentOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-3 backdrop-blur-sm print:hidden">
-
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-label="Checkout payment"
-            className="max-h-[92dvh] w-full max-w-lg space-y-5 overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl dark:bg-neutral-950"
-          >
-
-            <div className="flex items-center justify-between">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/60 p-2 backdrop-blur-sm sm:p-4 print:hidden">
+          <section role="dialog" aria-modal="true" aria-labelledby="payment-title"
+            className="flex max-h-[calc(100dvh-1rem)] w-full max-w-[960px] min-w-0 flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-blue-500/20 dark:bg-neutral-950 sm:max-h-[calc(100dvh-2rem)]"
+            onKeyDown={(event) => { if (event.key === 'Escape' && !busy && !uncertain) closePayment(); }}>
+            <div className="flex shrink-0 items-center justify-between border-b border-neutral-200/70 px-4 py-3 dark:border-white/10 sm:px-6">
 
               <div>
-                <h2 className="text-xl font-semibold">
+                <h2 id="payment-title" className="text-xl font-semibold">
                   Payment
                 </h2>
 
@@ -1075,20 +1097,23 @@ export default function MiniShopPOS({
                 disabled={busy || uncertain}
                 onClick={closePayment}
                 aria-label="Close payment"
-                className={buttonClass}
+                className={`${buttonClass} size-12 touch-manipulation`}
               >
                 <X size={20} />
               </button>
 
             </div>
 
-            <div className="rounded-xl bg-blue-500/10 p-5 text-center">
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-5">
+              <div className="grid min-w-0 items-start gap-3 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] sm:gap-4">
+                <div className="min-w-0 space-y-3">
+            <div className="rounded-xl bg-blue-500/10 p-4 text-center">
 
               <p className="text-sm text-neutral-500">
                 Amount Due
               </p>
 
-              <p className="mt-3 text-4xl font-bold tabular-nums text-blue-600 dark:text-blue-400">
+              <p className="mt-1 break-all text-4xl font-bold tabular-nums text-blue-600 dark:text-blue-400">
                 {formatMoney(total)}
               </p>
 
@@ -1111,7 +1136,7 @@ export default function MiniShopPOS({
                       setPaymentVerified(false);
                       invalidateRequest();
                     }}
-                    className={`flex min-h-20 flex-col items-center justify-center gap-2 rounded-xl ring-1 ${
+                    className={`flex min-h-16 flex-row items-center justify-center gap-2 rounded-xl touch-manipulation ring-1 ${
                       paymentMethod === value
                         ? "bg-blue-500/10 text-blue-600 ring-blue-500"
                         : "bg-neutral-100 ring-transparent dark:bg-white/5"
@@ -1128,8 +1153,31 @@ export default function MiniShopPOS({
 
             </div>
 
+                  <div className="rounded-xl bg-neutral-100 p-3 dark:bg-white/5">
+                    <p className="mb-2 text-xs font-semibold text-neutral-500">Current Sale · {cart.length} Items</p>
+                    <div className="max-h-[220px] space-y-2 overflow-y-auto overscroll-contain">
+                      {visiblePaymentCart.map((item) => (
+                        <div key={item.lineId} className="flex items-start justify-between gap-2 text-sm">
+                          <div className="min-w-0"><p className="break-words font-medium">{item.product.name}</p><p className="text-xs text-neutral-500">{quantityLabel(item)}</p></div>
+                          <span className="shrink-0 tabular-nums">{formatMoney(getLineTotal(item))}</span>
+                        </div>
+                      ))}
+                    </div>
+                    {cart.length > 0 && (
+              <nav aria-label="Payment items" className="flex items-center justify-between gap-2 border-t border-neutral-200/70 px-3 py-2 dark:border-white/10">
+                <button type="button" aria-label="Previous Payment items page" disabled={busy || currentPaymentPage === 1} onClick={() => setPaymentPage(currentPaymentPage - 1)} className={`${buttonClass} min-h-12 min-w-12 touch-manipulation`}><ChevronLeft size={20} /></button>
+                <div className="min-w-0 text-center tabular-nums" aria-live="polite">
+                  <p className="text-xs font-semibold">{(currentPaymentPage - 1) * CART_PAGE_SIZE + 1}–{Math.min(currentPaymentPage * CART_PAGE_SIZE, cart.length)} / {cart.length}</p>
+                  <p className="text-[11px] text-neutral-500">Page {currentPaymentPage} / {cartPages}</p>
+                </div>
+                <button type="button" aria-label="Next Payment items page" disabled={busy || currentPaymentPage === cartPages} onClick={() => setPaymentPage(currentPaymentPage + 1)} className={`${buttonClass} min-h-12 min-w-12 touch-manipulation`}><ChevronRight size={20} /></button>
+              </nav>
+            )}
+                  </div>
+                </div>
+                <div className="min-w-0 rounded-xl bg-neutral-50 p-3 ring-1 ring-neutral-200/70 dark:bg-white/5 dark:ring-white/10 sm:p-4">
             {paymentMethod === "CASH" ? (
-              <div className="space-y-4">
+              <div className="space-y-3">
 
                 <label
                   htmlFor="cash-received"
@@ -1150,7 +1198,7 @@ export default function MiniShopPOS({
                     setCashGiven(event.target.value);
                     invalidateRequest();
                   }}
-                  className={`${inputClass} h-14 text-right text-xl font-semibold tabular-nums`}
+                  className={`${inputClass} h-14 text-right text-2xl font-semibold tabular-nums`}
                 />
 
                 {/* Quick Cash Buttons */}
@@ -1166,7 +1214,7 @@ export default function MiniShopPOS({
                           setCashGiven(String(amount));
                           invalidateRequest();
                         }}
-                        className={buttonClass}
+                        className={`${buttonClass} min-h-12 touch-manipulation tabular-nums`}
                       >
                         {formatMoney(amount)}
                       </button>
@@ -1180,7 +1228,7 @@ export default function MiniShopPOS({
                       setCashGiven(String(total));
                       invalidateRequest();
                     }}
-                    className="rounded-lg bg-blue-500/10 px-3 py-2 text-sm font-semibold text-blue-600"
+                    className="min-h-12 touch-manipulation rounded-lg bg-blue-500/10 px-3 py-2 text-sm font-semibold text-blue-600"
                   >
                     Exact
                   </button>
@@ -1213,7 +1261,7 @@ export default function MiniShopPOS({
                       event.target.checked
                     )
                   }
-                  className="mt-1 size-5"
+                  className="mt-1 size-6 shrink-0"
                 />
 
                 Mobile Banking မှ ငွေလွှဲရရှိပြီးကြောင်း အတည်ပြုပါသည်။
@@ -1221,6 +1269,9 @@ export default function MiniShopPOS({
               </label>
             )}
 
+                </div>
+              </div>
+              <div className="mt-3 space-y-2">
             {error && (
               <p
                 role="alert"
@@ -1238,6 +1289,10 @@ export default function MiniShopPOS({
               </p>
             )}
 
+              </div>
+            </div>
+            <footer className="grid shrink-0 grid-cols-[1fr_2fr] gap-2 border-t border-neutral-200/70 bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-neutral-950 sm:px-5">
+              <button type="button" disabled={busy || uncertain} onClick={closePayment} className={`${buttonClass} min-h-14 touch-manipulation`}>ပယ်ဖျက်မည်</button>
             <button
               type="button"
               disabled={
@@ -1255,7 +1310,7 @@ export default function MiniShopPOS({
                 )
               }
               onClick={checkout}
-              className={`${primaryButton} min-h-14 w-full`}
+              className={`${primaryButton} min-h-14 w-full touch-manipulation`}
             >
               {busy ? (
                 <Loader2 className="size-5 animate-spin" />
@@ -1270,8 +1325,8 @@ export default function MiniShopPOS({
                   : "ငွေရှင်းမှု အတည်ပြုမည်"}
             </button>
 
+            </footer>
           </section>
-
         </div>
       )}
 

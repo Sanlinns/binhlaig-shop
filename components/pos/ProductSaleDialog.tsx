@@ -137,7 +137,7 @@ export default function ProductSaleDialog({
     }
 
     const inputClass = `
-    h-12 w-full min-w-0
+    h-14 w-full min-w-0
     rounded-xl
     border border-neutral-200
     bg-white px-4
@@ -151,7 +151,7 @@ export default function ProductSaleDialog({
     dark:text-white
   `;
 
-    const touchButton = "flex min-h-12 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 active:scale-95 disabled:opacity-30 dark:text-blue-400";
+    const touchButton = "flex min-h-14 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 active:scale-95 disabled:opacity-30 dark:text-blue-400";
     const pane = "min-w-0 space-y-3 rounded-xl bg-neutral-50 p-3 ring-1 ring-neutral-200/70 dark:bg-white/5 dark:ring-white/10 sm:p-4";
 
     return (
@@ -160,7 +160,7 @@ export default function ProductSaleDialog({
                 role="dialog"
                 aria-modal="true"
                 aria-labelledby="sale-dialog-title"
-                className="flex max-h-[calc(100dvh-1rem)] w-full max-w-[920px] min-w-0 flex-col overflow-hidden rounded-2xl bg-white text-neutral-900 ring-1 ring-blue-500/30 shadow-[0_0_26px_rgba(59,130,246,0.35)] dark:bg-neutral-950 dark:text-neutral-100 sm:max-h-[calc(100dvh-2rem)]"
+                className="flex max-h-[calc(100dvh-1rem)] w-full max-w-[960px] min-w-0 flex-col overflow-hidden rounded-2xl bg-white text-neutral-900 ring-1 ring-blue-500/30 shadow-[0_0_26px_rgba(59,130,246,0.35)] dark:bg-neutral-950 dark:text-neutral-100 sm:max-h-[calc(100dvh-2rem)]"
                 onKeyDown={(event) => { if (event.key === "Escape") onClose(); }}
             >
                 <header className="flex shrink-0 items-center gap-3 border-b border-neutral-200/70 p-3 dark:border-white/10 sm:px-5">
@@ -179,27 +179,27 @@ export default function ProductSaleDialog({
                             <span className={maximum >= minimum ? "text-emerald-600 dark:text-emerald-400" : "text-red-500"}>လက်ကျန်: {formatMoney(availableStock)} {product.unit}</span>
                         </div>
                     </div>
-                    <button type="button" onClick={onClose} aria-label="Close dialog" className={`${touchButton} size-12 shrink-0`}><X size={22} /></button>
+                    <button type="button" onClick={onClose} aria-label="Close dialog" className={`${touchButton} size-14 shrink-0`}><X size={22} /></button>
                 </header>
 
                 <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-4">
                     {isViss && <div className="mb-3 grid grid-cols-2 gap-2 rounded-xl bg-neutral-100 p-1 dark:bg-white/5">
                         {(["viss", "kyattha"] as const).map((value) => <button key={value} type="button" aria-pressed={mode === value} disabled={availableStock < (value === "kyattha" ? MIN_KYATTHA / 100 : 1)} onClick={() => switchMode(value)} className={`min-h-12 rounded-lg font-semibold disabled:opacity-30 ${mode === value ? "bg-blue-600 text-white" : "text-neutral-600 dark:text-neutral-300"}`}>{value === "viss" ? "ပိဿာ" : "ကျပ်သား"}</button>)}
                     </div>}
-                    <div className="grid items-start gap-3 min-[720px]:grid-cols-2 sm:gap-4">
+                    <div className="grid items-start gap-3 md:grid-cols-2 sm:gap-4">
                         <section className={pane}>
                             <div className="flex flex-wrap items-center justify-between gap-2">
                                 <label htmlFor="sale-quantity" className="text-sm font-semibold">ရောင်းချမည့် အရေအတွက်</label>
                                 <span className="rounded-md bg-blue-500/10 px-2 py-1 text-xs font-semibold text-blue-600 dark:text-blue-400">{unitLabel}</span>
                             </div>
                             <div className="flex gap-2">
-                                <button type="button" aria-label="Decrease quantity" disabled={maximum < minimum || quantityNumber <= minimum} onClick={() => changeQuantity(-minimum)} className={`${touchButton} size-12 shrink-0`}><Minus size={23} /></button>
+                                <button type="button" aria-label="Decrease quantity" disabled={maximum < minimum || quantityNumber <= minimum} onClick={() => changeQuantity(-minimum)} className={`${touchButton} size-14 shrink-0`}><Minus size={23} /></button>
                                 <input id="sale-quantity" type="number" inputMode="numeric" min={minimum} max={maximum} step={1} value={quantity} onChange={(event) => updateQuantity(event.target.value)} className={`${inputClass} text-center`} />
-                                <button type="button" aria-label="Increase quantity" disabled={maximum < minimum || quantityNumber >= maximum} onClick={() => changeQuantity(minimum)} className={`${touchButton} size-12 shrink-0`}><Plus size={23} /></button>
+                                <button type="button" aria-label="Increase quantity" disabled={maximum < minimum || quantityNumber >= maximum} onClick={() => changeQuantity(minimum)} className={`${touchButton} size-14 shrink-0`}><Plus size={23} /></button>
                             </div>
                             <div className="grid grid-cols-4 gap-2">
                                 {quickQuantities.map((value) => (
-                                    <button key={value} type="button" aria-pressed={quantityNumber === value} disabled={value > maximum || value < minimum} onClick={() => updateQuantity(String(value))} className={`min-h-12 rounded-lg text-base font-semibold tabular-nums touch-manipulation active:scale-95 disabled:opacity-25 ${quantityNumber === value ? "bg-blue-600 text-white shadow-[0_0_12px_rgba(59,130,246,0.35)]" : "bg-white ring-1 ring-neutral-200 dark:bg-white/5 dark:ring-white/10"}`}>
+                                    <button key={value} type="button" aria-pressed={quantityNumber === value} disabled={value > maximum || value < minimum} onClick={() => updateQuantity(String(value))} className={`min-h-14 rounded-lg text-base font-semibold tabular-nums touch-manipulation active:scale-95 disabled:opacity-25 ${quantityNumber === value ? "bg-blue-600 text-white shadow-[0_0_12px_rgba(59,130,246,0.35)]" : "bg-white ring-1 ring-neutral-200 dark:bg-white/5 dark:ring-white/10"}`}>
                                         {value}
                                     </button>
                                 ))}
@@ -234,8 +234,8 @@ export default function ProductSaleDialog({
                 </div>
 
                 <footer className="grid shrink-0 grid-cols-[1fr_2fr] gap-2 border-t border-neutral-200/70 bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-neutral-950 sm:px-4">
-                    <button type="button" onClick={onClose} className="min-h-14 rounded-xl bg-neutral-100 px-2 text-sm font-semibold dark:bg-white/10">ပယ်ဖျက်မည်</button>
-                    <button type="button" disabled={!canConfirm} onClick={handleConfirm} className="flex min-h-14 items-center justify-center gap-2 rounded-xl bg-blue-600 px-2 text-sm font-semibold text-white shadow-[0_0_20px_rgba(59,130,246,0.25)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none">
+                    <button type="button" onClick={onClose} className="min-h-14 touch-manipulation rounded-xl bg-neutral-100 px-2 text-sm font-semibold dark:bg-white/10">ပယ်ဖျက်မည်</button>
+                    <button type="button" disabled={!canConfirm} onClick={handleConfirm} className="flex min-h-14 touch-manipulation items-center justify-center gap-2 rounded-xl bg-blue-600 px-2 text-sm font-semibold text-white shadow-[0_0_20px_rgba(59,130,246,0.25)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none">
                         {initialQuantity !== undefined ? <CheckCircle2 size={20} /> : <ShoppingCart size={20} />}
                         {initialQuantity !== undefined ? "ပြင်ဆင်မှု သိမ်းမည်" : "Cart ထဲသို့ ထည့်မည်"}
                     </button>
