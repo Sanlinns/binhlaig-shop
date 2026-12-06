@@ -29,6 +29,13 @@ export const dashboardNavItems = [
     href: "/dashboard",
     match: "exact" as const,
   },
+  {
+  title: "Sales",
+  icon: (
+    <IconChartBar className="h-full w-full text-emerald-500" />
+  ),
+  href: "/dashboard/sales",
+},
 
   // Mini Shop POS Register
   {
@@ -55,29 +62,7 @@ export const dashboardNavItems = [
     href: "/dashboard/products",
   },
 
-  {
-    title: "Income",
-    icon: (
-      <IconArrowDownRight className="h-full w-full text-green-500" />
-    ),
-    href: "/dashboard/income",
-  },
-
-  {
-    title: "Outcome",
-    icon: (
-      <IconArrowUpRight className="h-full w-full text-red-500" />
-    ),
-    href: "/dashboard/outcome",
-  },
-
-  {
-    title: "ငွေလွှဲစာရင်း",
-    icon: (
-      <IconWallet className="h-full w-full text-sky-500" />
-    ),
-    href: "/dashboard/money",
-  },
+  
 
   {
     title: "sheet",
