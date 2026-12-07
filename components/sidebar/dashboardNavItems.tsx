@@ -93,7 +93,8 @@ export const dashboardNavItems = [
     icon: (
       <IconChartBar className="h-full w-full text-pink-500" />
     ),
-    href: "/dashboard/reports",
+    href: "/dashboard/sales/live",
+  match: "exact" as const,
   },
 
   {
