@@ -14,6 +14,7 @@ import {
 } from "@tabler/icons-react";
 
 import { FaRegFileCode } from "react-icons/fa";
+import { IconUsers } from "@tabler/icons-react";
 
 import {
   BiSpreadsheet,
@@ -87,6 +88,14 @@ export const dashboardNavItems = [
     ),
     href: "/note",
   },
+  {
+  title: "Staff",
+  icon: (
+    <IconUsers className="h-full w-full text-violet-500" />
+  ),
+  href: "/dashboard/staff",
+  match: "exact" as const,
+},
 
   {
     title: "Reports",
