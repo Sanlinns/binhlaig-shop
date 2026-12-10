@@ -11,6 +11,7 @@ import {
   IconWallet,
   IconSettings,
   IconShoppingCart,
+  IconBuildingWarehouse,
 } from "@tabler/icons-react";
 
 import { FaRegFileCode } from "react-icons/fa";
@@ -105,14 +106,20 @@ export const dashboardNavItems = [
     href: "/dashboard/sales/live",
   match: "exact" as const,
   },
-
   {
-    title: "Code Snippets",
-    icon: (
-      <FaRegFileCode className="h-full w-full text-yellow-600" />
-    ),
-    href: "/dashboard/daily",
-  },
+  title: "Inventory",
+  icon: (
+    <IconBuildingWarehouse
+      className="
+        h-full w-full
+        text-indigo-500
+      "
+    />
+  ),
+  href: "/dashboard/inventory",
+},
+
+ 
 
   {
     title: "Settings",

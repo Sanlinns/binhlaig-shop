@@ -4,6 +4,7 @@ import {
   useState,
   useRef,
   useMemo,
+  useEffect,
   type FormEvent,
 } from "react";
 
@@ -42,6 +43,10 @@ import {
   hasPriceOverride,
   getEffectiveUnitPrice,
 } from "@/lib/pos/types";
+
+import POSReceipt from "./POSReceipt";
+import { readPrintOptions, type ReceiptSetting, type ReceiptPrintOptions } from "@/lib/receipt-settings/types";
+import { printPOSReceipt } from "@/lib/receipt-settings/print";
 
 import ProductSaleDialog, { type ProductSaleSelection } from "./ProductSaleDialog";
 import {
@@ -135,6 +140,7 @@ const categoryLabels: Record<string, string> = {
 
 export default function MiniShopPOS({
   initialProducts,
+  cashierName,
 }: Props) {
   const [products, setProducts] =
     useState(initialProducts);
@@ -184,6 +190,43 @@ export default function MiniShopPOS({
 
   const [completed, setCompleted] =
     useState<CompletedSale | null>(null);
+
+  const [receiptConfig, setReceiptConfig] = useState<{
+    receiptNo: string;
+    settings: ReceiptSetting;
+    options: ReceiptPrintOptions;
+  } | null>(null);
+  const [receiptConfigError, setReceiptConfigError] = useState("");
+  const [receiptConfigRetry, setReceiptConfigRetry] = useState(0);
+  const completedReceiptNo = completed?.receipt.receiptNo;
+  const activeReceiptConfig = receiptConfig?.receiptNo === completedReceiptNo ? receiptConfig : null;
+
+  // Settings failures must not change a completed payment or retry its checkout.
+  useEffect(() => {
+    if (!completedReceiptNo) return;
+    const controller = new AbortController();
+    async function loadConfig() {
+      try {
+        const response = await fetch("/api/settings/receipt", {
+          cache: "no-store", signal: controller.signal,
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data?.message || `Receipt Settings HTTP ${response.status}`);
+        if (!Number.isSafeInteger(data?.shopId) || data.shopId <= 0 || !Array.isArray(data.ads)) {
+          throw new Error("Receipt Settings response မှားနေပါသည်။");
+        }
+        if (!controller.signal.aborted && completedReceiptNo) {
+          setReceiptConfig({ receiptNo: completedReceiptNo, settings: data, options: readPrintOptions(data.shopId) });
+          setReceiptConfigError("");
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) setReceiptConfigError(error instanceof Error ? error.message : "Receipt Settings ဖတ်၍ မရပါ။");
+      }
+    }
+    void loadConfig();
+    return () => controller.abort();
+  }, [completedReceiptNo, receiptConfigRetry]);
+
 
   const [uncertain, setUncertain] =
     useState(false);
@@ -591,6 +634,8 @@ export default function MiniShopPOS({
         return;
       }
 
+      setReceiptConfig(null);
+      setReceiptConfigError("");
       setCompleted({
         receipt: data.receipt,
 
@@ -632,66 +677,19 @@ export default function MiniShopPOS({
     }
   }
 
-  // Print only the completed receipt, outside the dashboard layout.
+  // Print only the completed receipt using saved receipt options.
   async function printReceipt() {
     setPrintError("");
     const receipt = document.getElementById("pos-receipt");
-    if (!completed || !receipt) {
-      setPrintError("Print ထုတ်ရန် Receipt မတွေ့ပါ။");
+    if (!completed || !receipt || !activeReceiptConfig) {
+      setPrintError("Receipt Settings အဆင်သင့် မဖြစ်သေးပါ။");
       return;
     }
-
-    // Open synchronously from the click to avoid popup blockers.
-    const popup = window.open("", "_blank", "width=480,height=800");
-    if (!popup) {
-      setPrintError("Print Window ဖွင့်၍မရပါ။ Browser Popup ကို Allow လုပ်ပေးပါ။");
-      return;
-    }
-
     try {
-      popup.opener = null;
-      const doc = popup.document;
-      doc.open();
-      doc.write(`<!doctype html>
-<html lang="my"><head><meta charset="utf-8">
-<title>Binhlaig Shop Receipt</title>
-<style>
-  @page { size: auto; margin: 3mm; }
-  * { box-sizing: border-box; }
-  html, body { margin: 0; padding: 0; background: white; color: black; }
-  body { font-family: "Noto Sans Myanmar", "Pyidaungsu", "Myanmar Text", Arial, sans-serif; font-size: 12px; line-height: 1.6; }
-  #pos-receipt { width: 100%; max-width: 72mm; margin: 0 auto; padding: 2mm; overflow-wrap: anywhere; }
-  h3 { font-size: 18px; margin: 0 0 5px; font-weight: 700; }
-  p { margin: 3px 0; }
-  hr { border: 0; border-top: 1px dashed black; margin: 10px 0; }
-  .text-center { text-align: center; }
-  .flex { display: flex; align-items: baseline; }
-  .justify-between { justify-content: space-between; }
-  .gap-2 { gap: 8px; }
-  .flex > :first-child { min-width: 0; }
-  .flex > :last-child { flex-shrink: 0; text-align: right; }
-  .font-bold { font-weight: 700; }
-  .text-xs { font-size: 11px; }
-  .text-lg { font-size: 18px; }
-  .break-all { overflow-wrap: anywhere; }
-  .tabular-nums { font-variant-numeric: tabular-nums; }
-  .space-y-1 > * + * { margin-top: 4px; }
-  .space-y-3 > * + * { margin-top: 12px; }
-  .pt-3 { padding-top: 12px; }
-  #pos-receipt > .space-y-1 { break-inside: avoid; }
-</style></head><body></body></html>`);
-      doc.close();
-      // Clone the rendered receipt; do not interpolate sale data into HTML.
-      doc.body.appendChild(doc.importNode(receipt, true));
-      await doc.fonts.ready;
-      if (popup.closed) return;
-      popup.addEventListener("afterprint", () => popup.close(), { once: true });
-      popup.focus();
-      popup.print();
+      await printPOSReceipt(receipt, activeReceiptConfig.options);
     } catch (error) {
       console.error("[POS Receipt Print Error]", error);
-      setPrintError("Receipt Print ထုတ်၍မရပါ။ ထပ်မံစမ်းကြည့်ပါ။");
-      if (!popup.closed) popup.close();
+      setPrintError(error instanceof Error ? error.message : "Receipt Print ထုတ်၍မရပါ။");
     }
   }
 
@@ -1350,89 +1348,36 @@ export default function MiniShopPOS({
 
             </div>
 
-            {/* Printable Receipt */}
-            <div id="pos-receipt" className="space-y-3 border border-dashed border-neutral-300 p-4 print:border-0">
-
-              <div className="text-center">
-
-                <h3 className="text-lg font-bold">
-                  Binhlaig Shop
-                </h3>
-
-                <p className="mt-1 text-xs">
-                  Sales Receipt
-                </p>
-
-                <p className="mt-2 break-all text-[10px]">
-                  {completed.receipt.receiptNo}
-                </p>
-
-                <p className="mt-1 text-[10px]">
-                  {completed.receipt.createdAt}
-                </p>
-
+            {/* Printable Receipt — actual completed sale, not sample data */}
+            {activeReceiptConfig ? (
+              <POSReceipt
+                settings={activeReceiptConfig.settings}
+                options={activeReceiptConfig.options}
+                receipt={completed.receipt}
+                cashierName={cashierName}
+                paymentMethod={completed.paymentMethod}
+                cashGiven={completed.cashGiven}
+                changeAmount={completed.changeAmount}
+                items={completed.items.map(item => ({
+                  id: item.lineId,
+                  name: item.product.name,
+                  quantity: quantityLabel(item),
+                  unitPrice: `${formatMoney(getEffectiveUnitPrice(item))} / ${item.product.unit || "Unit"}`,
+                  total: getLineTotal(item),
+                }))}
+              />
+            ) : (
+              <div className="space-y-3 rounded-xl bg-neutral-100 p-4 text-sm" role="status">
+                <p>Receipt: {completed.receipt.receiptNo}</p>
+                <p>Total: {formatMoney(completed.receipt.grandTotal)}</p>
+                {receiptConfigError ? (
+                  <>
+                    <p className="text-red-600">{receiptConfigError}</p>
+                    <button type="button" className={buttonClass} onClick={() => { setReceiptConfigError(""); setReceiptConfigRetry(v => v + 1); }}>Retry Receipt Settings</button>
+                  </>
+                ) : <p>Receipt Settings loading...</p>}
               </div>
-
-              <hr className="border-dashed" />
-
-              {completed.items.map((item) => (
-                <div
-                  key={item.lineId}
-                  className="space-y-1 text-xs"
-                >
-                  <p>{item.product.name}</p>
-
-                  <div className="flex justify-between gap-2">
-
-                    <span>
-                      {quantityLabel(item)}
-                      {" · "}
-                      {formatMoney(getEffectiveUnitPrice(item))} / {item.product.unit || "Unit"}
-                    </span>
-
-                    <span className="tabular-nums">
-                      {formatMoney(getLineTotal(item))}
-                    </span>
-
-                  </div>
-                </div>
-              ))}
-
-              <hr className="border-dashed" />
-
-              <div className="flex justify-between font-bold">
-                <span>Total</span>
-                <span>
-                  {formatMoney(
-                    completed.receipt.grandTotal
-                  )}
-                </span>
-              </div>
-
-              <div className="flex justify-between text-xs">
-                <span>Payment</span>
-                <span>{completed.paymentMethod}</span>
-              </div>
-
-              <div className="flex justify-between text-xs">
-                <span>Received</span>
-                <span>
-                  {formatMoney(completed.cashGiven)}
-                </span>
-              </div>
-
-              <div className="flex justify-between text-xs">
-                <span>Change</span>
-                <span>
-                  {formatMoney(completed.changeAmount)}
-                </span>
-              </div>
-
-              <p className="pt-3 text-center text-xs">
-                Thank you for shopping!
-              </p>
-
-            </div>
+            )}
 
             {printError && (
               <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-600">
@@ -1445,6 +1390,7 @@ export default function MiniShopPOS({
               <button
                 type="button"
                 onClick={() => void printReceipt()}
+                disabled={!activeReceiptConfig}
                 className={buttonClass}
               >
                 <Printer size={18} />
@@ -1455,6 +1401,8 @@ export default function MiniShopPOS({
                 type="button"
                 onClick={() => {
                   setPrintError("");
+                  setReceiptConfig(null);
+                  setReceiptConfigError("");
                   setCompleted(null);
                   searchRef.current?.focus();
                 }}
