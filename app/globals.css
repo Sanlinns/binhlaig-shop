@@ -162,3 +162,19 @@ body {
   }
 }
 /* binhlaig-ui-theme:end */
+
+/* =====================================================
+   BINHLAIG SHOP HOME ANIMATION
+===================================================== */
+
+@keyframes home-chart-draw {
+  from {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+  }
+
+  to {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+  }
+}
