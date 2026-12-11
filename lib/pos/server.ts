@@ -1,7 +1,9 @@
-
 import "server-only";
 
-import { cookies, headers } from "next/headers";
+import {
+  cookies,
+  headers,
+} from "next/headers";
 
 import { getShopAuth } from "@/lib/auth";
 
@@ -10,7 +12,9 @@ import {
   springAccessCookie,
 } from "@/lib/spring-access";
 
-import type { POSProduct } from "./types";
+import type {
+  POSProduct,
+} from "./types";
 
 /* =========================================
    TYPES
@@ -43,14 +47,26 @@ type SpringErrorResponse = {
 };
 
 /* =========================================
+   CONFIGURATION
+========================================= */
+
+const IS_DEVELOPMENT =
+  process.env.NODE_ENV === "development";
+
+const SPRING_REQUEST_TIMEOUT = 20_000;
+
+/* =========================================
    POS API ERROR
 ========================================= */
 
 export class POSApiError extends Error {
   constructor(
     message: string,
+
     public status: number,
+
     public code?: string,
+
     public details?: unknown
   ) {
     super(message);
@@ -64,9 +80,10 @@ export class POSApiError extends Error {
 ========================================= */
 
 export async function getPOSSession() {
-  const session = await getShopAuth().api.getSession({
-    headers: await headers(),
-  });
+  const session =
+    await getShopAuth().api.getSession({
+      headers: await headers(),
+    });
 
   if (!session) {
     throw new POSApiError(
@@ -76,8 +93,9 @@ export async function getPOSSession() {
     );
   }
 
-  const value = (await cookies())
-    .get(springAccessCookie)?.value;
+  const value =
+    (await cookies())
+      .get(springAccessCookie)?.value;
 
   const token =
     value &&
@@ -96,6 +114,7 @@ export async function getPOSSession() {
 
   return {
     token,
+
     user: session.user,
   };
 }
@@ -129,8 +148,11 @@ function readErrorMessage(
 ): string {
   const messages = [
     data?.detail,
+
     data?.message,
+
     data?.error,
+
     data?.title,
   ];
 
@@ -156,8 +178,17 @@ function readErrorMessage(
     case 404:
       return "လိုအပ်သော API သို့မဟုတ် အချက်အလက် မတွေ့ပါ။";
 
+    case 405:
+      return "Spring Boot API တွင် ဤ Method ကို အသုံးပြု၍ မရပါ။";
+
     case 409:
-      return "ကုန်ပစ္စည်းဈေးနှုန်း သို့မဟုတ် လက်ကျန် မကိုက်ညီပါ။";
+      return "ပေးပို့ထားသော အချက်အလက်နှင့် လက်ရှိ Database အခြေအနေ မကိုက်ညီပါ။";
+
+    case 413:
+      return "ပေးပို့ထားသော File Size ကျော်လွန်နေပါသည်။";
+
+    case 415:
+      return "Spring Boot API မှ Request Format ကို လက်မခံပါ။";
 
     case 422:
       return "အချက်အလက်များကို ပြန်လည်စစ်ဆေးပါ။";
@@ -183,17 +214,83 @@ function readErrorMessage(
 }
 
 /* =========================================
+   STAFF DELETE ENDPOINT CHECK
+========================================= */
+
+function isStaffDeleteRequest(
+  path: string,
+  method: string
+): boolean {
+  return (
+    method === "DELETE" &&
+    /^\/api\/staff\/[1-9]\d*\/?$/.test(
+      path
+    )
+  );
+}
+
+/* =========================================
+   STAFF DELETE SUCCESS TEXT
+
+   Only allow known success messages.
+
+   Never accept arbitrary HTML,
+   unknown text or error messages.
+========================================= */
+
+function isStaffDeleteSuccessText(
+  raw: string
+): boolean {
+  const normalized = raw
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .replace(/[.!]+$/, "");
+
+  const successMessages = new Set([
+    "ok",
+
+    "success",
+
+    "deleted",
+
+    "deleted successfully",
+
+    "staff deleted",
+
+    "staff deleted successfully",
+
+    "staff successfully deleted",
+
+    "staff has been deleted",
+
+    "staff has been deleted successfully",
+
+    "staff removed successfully",
+
+    "staff deleted successfully!",
+  ]);
+
+  return successMessages.has(normalized);
+}
+
+/* =========================================
    SPRING REQUEST
 ========================================= */
 
 export async function springRequest(
   path: string,
+
   token: string,
+
   options: RequestInit = {}
 ) {
-  const requestHeaders = new Headers(
-    options.headers
-  );
+  /* ======================================
+     REQUEST HEADERS
+  ====================================== */
+
+  const requestHeaders =
+    new Headers(options.headers);
 
   requestHeaders.set(
     "Authorization",
@@ -205,22 +302,46 @@ export async function springRequest(
     "application/json"
   );
 
+  /* ======================================
+     MULTIPART SUPPORT
+
+     FormData generates its own boundary.
+  ====================================== */
+
+  if (options.body instanceof FormData) {
+    requestHeaders.delete(
+      "Content-Type"
+    );
+  }
+
+  /* ======================================
+     REQUEST URL
+  ====================================== */
+
   const url = new URL(
     path,
     getSpringBase()
   );
 
   const method =
-    options.method?.toUpperCase() || "GET";
+    options.method?.toUpperCase() ||
+    "GET";
 
   const startedAt = Date.now();
 
+  const staffDeleteRequest =
+    isStaffDeleteRequest(
+      path,
+      method
+    );
+
   let response: Response;
+
   let raw: string;
 
-  /* =====================================
+  /* ======================================
      SEND REQUEST
-  ===================================== */
+  ====================================== */
 
   try {
     response = await fetch(url, {
@@ -232,12 +353,15 @@ export async function springRequest(
 
       redirect: "error",
 
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(
+        SPRING_REQUEST_TIMEOUT
+      ),
     });
 
     raw = await response.text();
 
   } catch (error) {
+
     const isTimeout =
       error instanceof Error &&
       (
@@ -245,153 +369,414 @@ export async function springRequest(
         error.name === "AbortError"
       );
 
-    console.error("[POS Spring Connection Error]", {
-      path,
-      method,
-      duration: Date.now() - startedAt,
-      error:
-        error instanceof Error
-          ? error.message
-          : "Unknown connection error",
-    });
+    console.error(
+      "[POS Spring Connection Error]",
+      {
+        path,
+
+        method,
+
+        duration:
+          Date.now() - startedAt,
+
+        error:
+          error instanceof Error
+            ? error.message
+            : "Unknown connection error",
+      }
+    );
 
     if (isTimeout) {
       throw new POSApiError(
-        "Spring Boot API တုံ့ပြန်မှု ကြာမြင့်နေပါသည်။ ငွေရှင်းမှုအခြေအနေကို စစ်ဆေးပါ။",
+        "Spring Boot API တုံ့ပြန်မှု ကြာမြင့်နေပါသည်။ လုပ်ဆောင်ချက်အခြေအနေကို ပြန်စစ်ဆေးပါ။",
+
         504,
+
         "SPRING_TIMEOUT"
       );
     }
 
     throw new POSApiError(
       "Spring Boot API နှင့် ချိတ်ဆက်၍ မရပါ။",
+
       503,
+
       "SPRING_CONNECTION_FAILED"
     );
   }
 
-  /* =====================================
-     PARSE RESPONSE
-  ===================================== */
+  /* ======================================
+     RESPONSE INFORMATION
+  ====================================== */
+
+  const contentType =
+    response.headers.get(
+      "content-type"
+    ) || "";
+
+  const responseBody = raw.trim();
+
+  /* ======================================
+     PARSE JSON RESPONSE
+  ====================================== */
 
   let data = null;
 
   let validJson = true;
 
   try {
-    data = raw.trim()
-      ? JSON.parse(raw)
+    data = responseBody
+      ? JSON.parse(responseBody)
       : null;
 
   } catch {
     validJson = false;
   }
 
-  /* =====================================
+  /* ======================================
      SPRING API ERROR RESPONSE
-  ===================================== */
+
+     Always validate HTTP errors first.
+  ====================================== */
 
   if (!response.ok) {
     const errorData =
       data &&
       typeof data === "object" &&
       !Array.isArray(data)
+
         ? (data as SpringErrorResponse)
+
         : null;
 
-    const message = readErrorMessage(
-      errorData,
-      response.status
-    );
+    const message =
+      readErrorMessage(
+        errorData,
+        response.status
+      );
 
     const code =
       typeof errorData?.code === "string"
+
         ? errorData.code
-        : typeof errorData?.errorCode === "string"
+
+        : typeof errorData?.errorCode ===
+            "string"
+
           ? errorData.errorCode
+
           : `SPRING_HTTP_${response.status}`;
 
-    /* ===================================
-       SERVER ERROR DEBUG
-    =================================== */
+    /* ====================================
+       ERROR DEBUG
+    ==================================== */
 
-    console.error("[POS Spring API Error]", {
-      path,
+    console.error(
+      "[POS Spring API Error]",
+      {
+        path,
 
-      method,
+        method,
 
-      status: response.status,
+        status:
+          response.status,
 
-      statusText: response.statusText,
+        statusText:
+          response.statusText,
 
-      code,
+        contentType,
 
-      message,
+        code,
 
-      timestamp: errorData?.timestamp,
+        message,
 
-      duration: Date.now() - startedAt,
+        timestamp:
+          errorData?.timestamp,
 
-      ...(process.env.NODE_ENV === "development"
-        ? {
-            detail: errorData?.detail,
-            backendMessage: errorData?.message,
-            backendError: errorData?.error,
-          }
-        : {}),
-    });
+        duration:
+          Date.now() - startedAt,
+
+        ...(IS_DEVELOPMENT
+          ? {
+              detail:
+                errorData?.detail,
+
+              backendMessage:
+                errorData?.message,
+
+              backendError:
+                errorData?.error,
+            }
+          : {}),
+      }
+    );
 
     throw new POSApiError(
       message,
+
       response.status,
+
       code,
-      process.env.NODE_ENV === "development"
+
+      IS_DEVELOPMENT
         ? {
-            detail: errorData?.detail,
-            error: errorData?.error,
-            timestamp: errorData?.timestamp,
+            detail:
+              errorData?.detail,
+
+            error:
+              errorData?.error,
+
+            timestamp:
+              errorData?.timestamp,
           }
         : undefined
     );
   }
 
-  /* =====================================
-     INVALID RESPONSE
-  ===================================== */
+  /* ======================================
+     STAFF DELETE RESPONSE SUPPORT
+  ====================================== */
+
+  if (staffDeleteRequest) {
+
+    /* ====================================
+       204 NO CONTENT
+       OR 200 EMPTY RESPONSE
+    ==================================== */
+
+    if (
+      response.status === 204 ||
+      (
+        response.status === 200 &&
+        !responseBody
+      )
+    ) {
+      if (IS_DEVELOPMENT) {
+        console.log(
+          "[Staff Delete Empty Response]",
+          {
+            path,
+
+            method,
+
+            status:
+              response.status,
+
+            duration:
+              Date.now() - startedAt,
+          }
+        );
+      }
+
+      return {
+        ok: true,
+
+        code: "STAFF_DELETED",
+      };
+    }
+
+    /* ====================================
+       PLAIN TEXT / JSON STRING SUCCESS
+
+       Only for Staff DELETE endpoint.
+    ==================================== */
+
+    const textResult =
+      !validJson
+
+        ? responseBody
+
+        : typeof data === "string"
+
+          ? data
+
+          : null;
+
+    if (
+      response.status === 200 &&
+      textResult !== null &&
+      isStaffDeleteSuccessText(
+        textResult
+      )
+    ) {
+      if (IS_DEVELOPMENT) {
+        console.log(
+          "[Staff Delete Text Response Accepted]",
+          {
+            path,
+
+            method,
+
+            status:
+              response.status,
+
+            contentType,
+
+            duration:
+              Date.now() - startedAt,
+          }
+        );
+      }
+
+      return {
+        ok: true,
+
+        code: "STAFF_DELETED",
+
+        message: textResult,
+      };
+    }
+
+    /* ====================================
+       VALID JSON OBJECT RESPONSE
+    ==================================== */
+
+    if (
+      response.status === 200 &&
+      validJson &&
+      data &&
+      typeof data === "object" &&
+      !Array.isArray(data)
+    ) {
+      if (
+        data.ok === true ||
+        data.success === true ||
+        data.code === "STAFF_DELETED"
+      ) {
+        if (
+          data.ok === false ||
+          data.success === false
+        ) {
+          throw new POSApiError(
+            "Staff Delete Response မကိုက်ညီပါ။",
+
+            502,
+
+            "INVALID_STAFF_DELETE_RESPONSE"
+          );
+        }
+
+        if (IS_DEVELOPMENT) {
+          console.log(
+            "[Staff Delete JSON Success]",
+            {
+              path,
+
+              method,
+
+              status:
+                response.status,
+            }
+          );
+        }
+
+        return data;
+      }
+    }
+
+    /* ====================================
+       UNKNOWN DELETE RESPONSE
+
+       Do not automatically mark deleted.
+    ==================================== */
+
+    console.error(
+      "[Unknown Staff Delete Response]",
+      {
+        path,
+
+        method,
+
+        status:
+          response.status,
+
+        contentType,
+
+        validJson,
+
+        bodyLength:
+          responseBody.length,
+
+        ...(IS_DEVELOPMENT
+          ? {
+              responsePreview:
+                responseBody.slice(0, 200),
+            }
+          : {}),
+      }
+    );
+
+    throw new POSApiError(
+      "Staff ဖျက်သိမ်းမှု Response ကို အတည်မပြုနိုင်ပါ။ Staff List ကို Refresh လုပ်ပြီး စစ်ဆေးပါ။",
+
+      502,
+
+      "INVALID_STAFF_DELETE_RESPONSE"
+    );
+  }
+
+  /* ======================================
+     INVALID JSON RESPONSE
+
+     Preserve strict JSON validation for:
+
+     - POS Checkout
+     - Inventory
+     - Products
+     - Staff Create / Update
+     - Reports
+     - Other APIs
+  ====================================== */
 
   if (!validJson) {
     console.error(
       "[POS Spring Invalid Response]",
       {
         path,
+
         method,
-        status: response.status,
-        contentType:
-          response.headers.get("content-type"),
+
+        status:
+          response.status,
+
+        contentType,
+
+        bodyLength:
+          responseBody.length,
+
+        duration:
+          Date.now() - startedAt,
       }
     );
 
     throw new POSApiError(
       "Spring Boot API မှ JSON Response မှန်ကန်စွာ ပြန်မပေးပါ။",
+
       502,
+
       "INVALID_SPRING_RESPONSE"
     );
   }
 
-  /* =====================================
+  /* ======================================
      SUCCESS LOG
-  ===================================== */
+  ====================================== */
 
-  if (process.env.NODE_ENV === "development") {
-    console.log("[POS Spring API Success]", {
-      path,
+  if (IS_DEVELOPMENT) {
+    console.log(
+      "[POS Spring API Success]",
+      {
+        path,
 
-      method,
+        method,
 
-      status: response.status,
+        status:
+          response.status,
 
-      duration: Date.now() - startedAt,
-    });
+        duration:
+          Date.now() - startedAt,
+      }
+    );
   }
 
   return data;
@@ -428,6 +813,13 @@ function resolveImage(
       return null;
     }
 
+    if (
+      url.username ||
+      url.password
+    ) {
+      return null;
+    }
+
     return url.toString();
 
   } catch {
@@ -442,17 +834,19 @@ function resolveImage(
 export async function loadPOSProducts(
   token: string
 ): Promise<POSProduct[]> {
-
   const data: unknown =
     await springRequest(
       "/api/products",
+
       token
     );
 
   if (!Array.isArray(data)) {
     throw new POSApiError(
       "Product data format မမှန်ပါ။",
+
       502,
+
       "INVALID_PRODUCT_RESPONSE"
     );
   }
@@ -460,7 +854,6 @@ export async function loadPOSProducts(
   return (data as SpringProduct[])
 
     .filter((product) => {
-
       if (
         !product ||
         typeof product !== "object"
@@ -473,38 +866,56 @@ export async function loadPOSProducts(
       );
 
       return (
-        Number.isSafeInteger(product.id) &&
+        Number.isSafeInteger(
+          product.id
+        ) &&
+
         product.id > 0 &&
-        typeof product.product_name === "string" &&
+
+        typeof product.product_name ===
+          "string" &&
+
         product.product_price != null &&
+
         Number.isFinite(price) &&
+
         price >= 0
       );
     })
 
     .map((product) => {
 
-      /* Decimal stock support */
+      /* ==================================
+         DECIMAL STOCK SUPPORT
+      ================================== */
 
       const rawStock = Number(
         product.remainingStock ??
+
         product.product_quantity_amount ??
+
         0
       );
 
       const stock =
         Number.isFinite(rawStock)
+
           ? Math.max(0, rawStock)
+
           : 0;
 
       return {
-        id: product.id,
+        id:
+          product.id,
 
-        name: product.product_name,
+        name:
+          product.product_name,
 
-        sku: product.sku ?? "",
+        sku:
+          product.sku ?? "",
 
-        barcode: product.barcode ?? "",
+        barcode:
+          product.barcode ?? "",
 
         category:
           product.category?.trim() ||
@@ -514,15 +925,20 @@ export async function loadPOSProducts(
           product.unit?.trim() || "",
 
         price:
-          Number(product.product_price),
+          Number(
+            product.product_price
+          ),
 
         stock,
 
         available:
-          product.availableForSale !== false,
+          product.availableForSale !==
+          false,
 
         image:
-          resolveImage(product.image_path),
+          resolveImage(
+            product.image_path
+          ),
       };
     });
 }
@@ -540,7 +956,9 @@ export function verifyPOSOrigin(
   if (!origin) {
     throw new POSApiError(
       "SHOP_APP_ORIGIN မသတ်မှတ်ရသေးပါ။",
+
       503,
+
       "ORIGIN_CONFIG_MISSING"
     );
   }
@@ -554,7 +972,9 @@ export function verifyPOSOrigin(
   } catch {
     throw new POSApiError(
       "SHOP_APP_ORIGIN မှားနေပါသည်။",
+
       503,
+
       "INVALID_ORIGIN_CONFIG"
     );
   }
@@ -562,10 +982,14 @@ export function verifyPOSOrigin(
   const requestOrigin =
     request.headers.get("origin");
 
-  if (requestOrigin !== expectedOrigin) {
+  if (
+    requestOrigin !== expectedOrigin
+  ) {
     throw new POSApiError(
       "Invalid request origin.",
+
       403,
+
       "INVALID_REQUEST_ORIGIN"
     );
   }

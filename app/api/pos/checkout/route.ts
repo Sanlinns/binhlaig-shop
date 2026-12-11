@@ -1,5 +1,6 @@
-
 import { NextResponse } from "next/server";
+
+import { requirePOSStaffSession } from "@/lib/pos/staff-session";
 
 import {
   getPOSSession,
@@ -107,8 +108,29 @@ export async function POST(request: Request) {
 
     stage = "SESSION_VALIDATION";
 
-    const { token, user } =
-      await getPOSSession();
+    const { token } = await getPOSSession();
+
+    /* =====================================
+       STAFF SESSION VALIDATION
+       Owner login alone cannot authorize POS checkout.
+    ===================================== */
+
+    stage = "STAFF_SESSION_VALIDATION";
+
+    const staffSession = await requirePOSStaffSession();
+    const staff = staffSession.staff;
+
+    // This client header is only a consistency check, not authentication.
+    // The authoritative identity comes from the server-side staff session.
+    const expectedStaffId = request.headers.get("X-POS-Staff-ID");
+
+    if (expectedStaffId !== String(staff.id)) {
+      throw new POSApiError(
+        "POS Staff ပြောင်းလဲသွားပါသည်။ Staff ID ပြန်ထည့်ပေးပါ။",
+        409,
+        "POS_STAFF_CHANGED"
+      );
+    }
 
     /* =====================================
        READ REQUEST
@@ -561,11 +583,13 @@ export async function POST(request: Request) {
     const payload = {
       requestId: body.requestId,
 
-      staffId: user.id,
+      // Use the verified staff identity, never the owner account ID.
+      // Confirm whether Spring expects the staff card ID or database PK.
+      staffId: String(staff.staffId),
 
-      staffName: user.name,
+      staffName: staff.fullName,
 
-      staffRole: "CASHIER",
+      staffRole: staff.role,
 
       paymentMethod: body.paymentMethod,
 
@@ -639,6 +663,25 @@ export async function POST(request: Request) {
     /* =====================================
        CREATE RECEIPT IN SPRING BOOT
     ===================================== */
+
+    stage = "FINAL_STAFF_SESSION_VALIDATION";
+
+    // Recheck after product/price validation and before submitting to Spring.
+    const currentStaffSession = await requirePOSStaffSession();
+
+    if (
+      currentStaffSession.staff.id !== staff.id ||
+      currentStaffSession.staff.staffId !== staff.staffId ||
+      currentStaffSession.staff.shopId !== staff.shopId ||
+      currentStaffSession.staff.role !== staff.role ||
+      currentStaffSession.loginAt !== staffSession.loginAt
+    ) {
+      throw new POSApiError(
+        "Staff Session ပြောင်းလဲသွားပါသည်။ POS ပြန်ဖွင့်ပေးပါ။",
+        409,
+        "POS_STAFF_CHANGED"
+      );
+    }
 
     stage = "SPRING_RECEIPT_CREATE";
 

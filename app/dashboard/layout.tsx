@@ -1,42 +1,101 @@
-import { Suspense, type ReactNode } from "react";
+import {
+  Suspense,
+  type ReactNode,
+} from "react";
 
 import { FloatingDock } from "@/components/ui/floating-dock";
+
 import { dashboardNavItems } from "@/components/sidebar/dashboardNavItems";
+
 import { requireSession } from "@/lib/session";
+
 import DashboardHeader from "@/components/sidebar/dashboard-header";
+
+import DashboardShell from "@/components/sidebar/DashboardShell";
+
+type Props = {
+  children: ReactNode;
+};
 
 export default function DashboardLayout({
   children,
-}: {
-  children: ReactNode;
-}) {
+}: Props) {
   return (
-    <Suspense
-      fallback={
-        <div className="grid min-h-dvh place-items-center p-4" role="status">
-          အကောင့် စစ်ဆေးနေပါသည်…
-        </div>
-      }
-    >
-      <DashboardContent>{children}</DashboardContent>
+    <Suspense fallback={<DashboardLoading />}>
+      <DashboardContent>
+        {children}
+      </DashboardContent>
     </Suspense>
   );
 }
 
-async function DashboardContent({ children }: { children: ReactNode }) {
+async function DashboardContent({
+  children,
+}: Props) {
   await requireSession();
 
   return (
-    <div className="relative min-h-dvh">
-      <DashboardHeader />
-      <main className="p-4 pb-28">{children}</main>
+    <DashboardShell
+      header={<DashboardHeader />}
+      dock={
+        <>
+          {/* Desktop Dock */}
+          <div
+            className="
+              fixed bottom-6 left-1/2
+              z-50 hidden -translate-x-1/2
+              md:block
+            "
+          >
+            <FloatingDock
+              items={dashboardNavItems}
+            />
+          </div>
 
-      <div className="fixed bottom-6 left-1/2 z-50 hidden -translate-x-1/2 md:block">
-        <FloatingDock items={dashboardNavItems} />
-      </div>
+          {/* Mobile Dock */}
+          <div
+            className="
+              fixed bottom-6 right-6
+              z-50 md:hidden
+            "
+          >
+            <FloatingDock
+              items={dashboardNavItems}
+            />
+          </div>
+        </>
+      }
+    >
+      {children}
+    </DashboardShell>
+  );
+}
 
-      <div className="fixed bottom-6 right-6 z-50 md:hidden">
-        <FloatingDock items={dashboardNavItems} />
+function DashboardLoading() {
+  return (
+    <div
+      role="status"
+      className="
+        grid min-h-dvh
+        place-items-center
+        bg-neutral-50
+        p-4
+        dark:bg-neutral-950
+      "
+    >
+      <div className="space-y-4 text-center">
+        <div
+          className="
+            mx-auto size-10
+            animate-spin rounded-full
+            border-2 border-blue-600
+            border-t-transparent
+          "
+        />
+
+        <p className="text-sm text-neutral-500">
+          အကောင့် စစ်ဆေးနေပါသည်...
+        </p>
       </div>
     </div>
   );

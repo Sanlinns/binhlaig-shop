@@ -12,6 +12,8 @@ import {
   RefreshCw,
   Pencil,
   Eye,
+  ContactRound,
+  Trash2,
   ChevronLeft,
   ChevronRight,
   X,
@@ -24,6 +26,7 @@ import type {
 
 import StaffForm from "./StaffForm";
 import StaffAvatar from "./StaffAvatar";
+import DeleteStaffDialog from "./DeleteStaffDialog";
 
 /* ========================================
    COMMON STYLES
@@ -45,7 +48,7 @@ const control = `
 `;
 
 const action = `
-  inline-flex size-8
+  inline-flex size-10
   items-center justify-center
   rounded-lg transition-colors
   hover:bg-neutral-500/10
@@ -59,6 +62,16 @@ const action = `
 const statusOf = (staff: Staff) =>
   staff.status?.trim().toUpperCase() ||
   "UNKNOWN";
+
+function canPrintCard(staff: Staff) {
+  return statusOf(staff) === "ACTIVE" &&
+    typeof staff.staffId === "number" &&
+    Number.isSafeInteger(staff.staffId) && staff.staffId > 0;
+}
+
+function cardHref(staff: Staff) {
+  return `/dashboard/staff/cards?staffId=${encodeURIComponent(String(staff.staffId))}`;
+}
 
 const roleOf = (staff: Staff) =>
   staff.role?.trim().toUpperCase() ||
@@ -133,6 +146,11 @@ export default function StaffDashboard({
 
   const [viewing, setViewing] =
     useState<Staff | null>(null);
+
+  const [deleting, setDeleting] = useState<Staff | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleteUncertain, setDeleteUncertain] = useState(false);
 
   const pendingRef = useRef(false);
 
@@ -263,6 +281,8 @@ export default function StaffDashboard({
     setStaff([]);
     setViewing(null);
     setEditing(null);
+    setDeleting(null);
+    setDeleteError("");
 
     detailRef.current?.close();
 
@@ -311,6 +331,9 @@ export default function StaffDashboard({
       }
 
       setStaff(result.staff);
+      setDeleteUncertain(false);
+      setDeleteError("");
+      setDeleting(null);
 
       setSuccess(
         "ဝန်ထမ်းစာရင်း Update လုပ်ပြီးပါပြီ။"
@@ -416,6 +439,73 @@ export default function StaffDashboard({
      VIEW & EDIT ACTIONS
   ======================================== */
 
+  function canDeleteStaff(item: Staff) {
+    return Number.isSafeInteger(item.id) && item.id > 0 &&
+      !["OWNER", "ADMIN", "UNKNOWN"].includes(roleOf(item));
+  }
+
+  function openDelete(item: Staff) {
+    if (busy || pendingRef.current || deleteUncertain || !canDeleteStaff(item)) return;
+    setDeleteError("");
+    setDeleting(item);
+  }
+
+  function closeDelete() {
+    if (pendingRef.current) return;
+    if (deleteUncertain) {
+      setError("ဖျက်သိမ်းမှု အခြေအနေ မသေချာပါ။ Staff List ကို Refresh လုပ်ပြီး ပြန်စစ်ဆေးပါ။");
+    }
+    setDeleting(null);
+    setDeleteError("");
+  }
+
+  async function handleDeleteStaff() {
+    if (!deleting || pendingRef.current || deleteBusy || deleteUncertain || !canDeleteStaff(deleting)) return;
+    const target = deleting;
+    pendingRef.current = true;
+    setBusy(true);
+    setDeleteBusy(true);
+    setDeleteError("");
+    setError("");
+    setSuccess("");
+
+    try {
+      const response = await fetch(`/api/staff/${target.id}`, {
+        method: "DELETE",
+        credentials: "same-origin",
+      });
+      const result = await response.json().catch(() => null);
+
+      // A forbidden deletion need not mean the entire staff list is forbidden.
+      if (response.status === 401 ||
+          (response.status === 403 && result?.code === "STAFF_PERMISSION_DENIED")) {
+        handleDenied(response.status);
+        return;
+      }
+
+      if (!response.ok || result?.ok !== true || result?.id !== target.id) {
+        const uncertain = result?.uncertain === true || response.status >= 500 || response.ok || response.status === 404;
+        if (uncertain) setDeleteUncertain(true);
+        setDeleteError(
+          (typeof result?.message === "string" ? result.message : `Staff Delete Failed (${response.status})`) +
+          (uncertain ? "\nStaff List ကို Refresh လုပ်ပြီး ပြန်စစ်ဆေးပါ။" : "")
+        );
+        return;
+      }
+
+      setStaff(previous => previous.filter(item => item.id !== target.id));
+      setDeleting(null);
+      setSuccess(`${target.fullName} ကို ဖျက်သိမ်းပြီးပါပြီ။`);
+    } catch {
+      setDeleteUncertain(true);
+      setDeleteError("ဖျက်သိမ်းမှု အခြေအနေ မသေချာပါ။ Staff List ကို Refresh လုပ်ပြီး ပြန်စစ်ဆေးပါ။");
+    } finally {
+      pendingRef.current = false;
+      setDeleteBusy(false);
+      setBusy(false);
+    }
+  }
+
   function openEdit(item: Staff) {
     if (busy) return;
 
@@ -518,6 +608,14 @@ export default function StaffDashboard({
           </p>
         </div>
 
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/dashboard/staff/cards"
+            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-amber-500/10 px-3 text-xs font-semibold text-amber-700 hover:bg-amber-500/20 dark:text-amber-400"
+          >
+            <ContactRound size={17} />
+            Staff Cards
+          </Link>
         <Link
           href="/dashboard/staff/create"
           className="
@@ -534,6 +632,7 @@ export default function StaffDashboard({
 
           New Staff
         </Link>
+        </div>
       </header>
 
       {/* =================================
@@ -808,7 +907,7 @@ export default function StaffDashboard({
 
           <table
             className="
-              w-full min-w-[800px]
+              w-full min-w-[960px]
               border-collapse text-xs
             "
           >
@@ -887,9 +986,10 @@ export default function StaffDashboard({
                         "
                       >
                         <StaffAvatar
+                          key={`${item.id}:${item.imageUrl ?? ""}`}
                           name={item.fullName}
                           imageUrl={item.imageUrl}
-                          size={42}
+                          size={48}
                           className="
                             ring-1
                             ring-neutral-500/10
@@ -1040,6 +1140,27 @@ export default function StaffDashboard({
                           <Eye size={16} />
                         </button>
 
+                        {canPrintCard(item) ? (
+                          <Link
+                            href={cardHref(item)}
+                            title="Print Staff Card"
+                            aria-label={`Print card for ${item.fullName}`}
+                            className={`${action} !size-10 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:text-amber-400`}
+                          >
+                            <ContactRound size={18} />
+                          </Link>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled
+                            title="Only active staff with a valid Staff ID can print cards"
+                            aria-label="Staff card unavailable"
+                            className={`${action} !size-10 text-neutral-400`}
+                          >
+                            <ContactRound size={18} />
+                          </button>
+                        )}
+
                         <button
                           type="button"
                           disabled={busy}
@@ -1054,6 +1175,17 @@ export default function StaffDashboard({
                           `}
                         >
                           <Pencil size={15} />
+                        </button>
+
+                        <button
+                          type="button"
+                          disabled={busy || deleteUncertain || !canDeleteStaff(item)}
+                          title={canDeleteStaff(item) ? "Delete Staff" : "Protected Staff"}
+                          aria-label={`Delete ${item.fullName}`}
+                          onClick={() => openDelete(item)}
+                          className={`${action} text-red-500 hover:bg-red-500/10 hover:text-red-600`}
+                        >
+                          <Trash2 size={17} />
                         </button>
 
                       </div>
@@ -1222,6 +1354,18 @@ export default function StaffDashboard({
         />
       )}
 
+      {deleting && (
+        <DeleteStaffDialog
+          key={deleting.id}
+          staff={deleting}
+          busy={deleteBusy}
+          error={deleteError}
+          uncertain={deleteUncertain}
+          onClose={closeDelete}
+          onConfirm={handleDeleteStaff}
+        />
+      )}
+
       {/* =================================
           VIEW STAFF DETAILS DIALOG
       ================================= */}
@@ -1324,9 +1468,10 @@ export default function StaffDashboard({
                   <div className="relative">
 
                     <StaffAvatar
+                      key={`${viewing.id}:${viewing.imageUrl ?? ""}`}
                       name={viewing.fullName}
                       imageUrl={viewing.imageUrl}
-                      size={100}
+                      size={112}
                       className="
                         shadow-xl
                         ring-4 ring-blue-500/15
@@ -1573,7 +1718,7 @@ export default function StaffDashboard({
             <footer
               className="
                 sticky bottom-0
-                flex items-center
+                flex flex-wrap items-center
                 justify-end gap-2
                 border-t
                 border-neutral-500/10
@@ -1595,6 +1740,31 @@ export default function StaffDashboard({
                 "
               >
                 Close
+              </button>
+
+              {canPrintCard(viewing) && (
+                <Link
+                  href={cardHref(viewing)}
+                  onClick={closeView}
+                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-amber-500/10 px-3 text-xs font-semibold text-amber-700 hover:bg-amber-500/20 dark:text-amber-400"
+                >
+                  <ContactRound size={17} />
+                  Staff Card
+                </Link>
+              )}
+
+              <button
+                type="button"
+                disabled={busy || deleteUncertain || !canDeleteStaff(viewing)}
+                onClick={() => {
+                  const selected = viewing;
+                  closeView();
+                  openDelete(selected);
+                }}
+                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-red-500/10 px-3 text-xs font-semibold text-red-600 hover:bg-red-500/20 disabled:opacity-40 dark:text-red-400"
+              >
+                <Trash2 size={16} />
+                Delete Staff
               </button>
 
               <button
