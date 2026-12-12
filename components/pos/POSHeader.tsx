@@ -5,8 +5,9 @@ import {
   useState,
 } from "react";
 
+import Image from "next/image";
+
 import {
-  Store,
   UserRound,
   LockKeyhole,
   Maximize,
@@ -20,10 +21,24 @@ import type {
   POSStaff,
 } from "@/lib/pos/staff-types";
 
+/* ========================================
+   CONFIGURATION
+======================================== */
+
+const BRAND_LOGO = "/bg_darkmode.png";
+
+/* ========================================
+   TYPES
+======================================== */
+
 type Props = {
   staff: POSStaff;
   onLock: () => void;
 };
+
+/* ========================================
+   COMMON STYLES
+======================================== */
 
 const actionClass = `
   flex min-h-12 min-w-12
@@ -36,7 +51,12 @@ const actionClass = `
   dark:bg-white/5
   dark:hover:bg-white/10
   active:scale-95
+  transition-all
 `;
+
+/* ========================================
+   POS HEADER
+======================================== */
 
 export default function POSHeader({
   staff,
@@ -56,6 +76,24 @@ export default function POSHeader({
   const [screenError, setScreenError] =
     useState("");
 
+  const [failedImage, setFailedImage] =
+    useState<string | null>(null);
+
+  /* ======================================
+     STAFF PROFILE IMAGE
+  ====================================== */
+
+  const staffImage =
+    staff.imageUrl?.trim() || null;
+
+  const showStaffImage =
+    Boolean(staffImage) &&
+    failedImage !== staffImage;
+
+  /* ======================================
+     NETWORK & FULLSCREEN
+  ====================================== */
+
   useEffect(() => {
     function updateNetwork() {
       setOnline(navigator.onLine);
@@ -68,7 +106,7 @@ export default function POSHeader({
     }
 
     setFullscreenSupported(
-      document.fullscreenEnabled &&
+      Boolean(document.fullscreenEnabled) &&
       typeof document.documentElement
         .requestFullscreen === "function"
     );
@@ -110,6 +148,10 @@ export default function POSHeader({
     };
   }, []);
 
+  /* ======================================
+     TOGGLE FULLSCREEN
+  ====================================== */
+
   async function toggleFullscreen() {
     setScreenError("");
 
@@ -122,12 +164,17 @@ export default function POSHeader({
 
       await document.documentElement
         .requestFullscreen();
+
     } catch {
       setScreenError(
         "ဒီ Browser မှာ Full-screen ဖွင့်၍ မရပါ။"
       );
     }
   }
+
+  /* ======================================
+     RENDER
+  ====================================== */
 
   return (
     <header
@@ -146,45 +193,92 @@ export default function POSHeader({
           justify-between gap-3
         "
       >
-        {/* Brand */}
-        <div className="flex items-center gap-3">
+        {/* =================================
+            BINHLAIG BRAND LOGO
+        ================================= */}
+
+        <div className="flex shrink-0 items-center gap-3">
+
           <div
             className="
-              grid size-11 shrink-0
-              place-items-center
-              rounded-xl bg-blue-600
-              text-white
+              relative
+              size-12 shrink-0
+              overflow-hidden
+              rounded-xl
+              shadow-sm
+              sm:size-14
             "
           >
-            <Store size={24} />
+            <Image
+              src={BRAND_LOGO}
+              alt="Binhlaig Logo"
+              fill
+              sizes="56px"
+              draggable={false}
+              className="
+                select-none
+                object-contain
+              "
+            />
           </div>
 
-          <div>
-            <h1 className="text-base font-bold">
-              Binhlaig POS
+          {/* BRAND TEXT */}
+
+          <div className="min-w-0">
+
+            <h1
+              className="
+                whitespace-nowrap
+                text-base font-bold
+                tracking-tight
+                text-neutral-950
+                dark:text-white
+              "
+            >
+              Binhlaig{" "}
+
+              <span className="text-blue-600 dark:text-blue-400">
+                POS
+              </span>
             </h1>
 
-            <p className="text-xs text-neutral-500">
+            <p
+              className="
+                mt-0.5
+                whitespace-nowrap
+                text-xs
+                text-neutral-500
+                dark:text-neutral-400
+              "
+            >
               Retail Register
             </p>
+
           </div>
         </div>
 
-        {/* Connection Status */}
+        {/* =================================
+            CONNECTION STATUS
+        ================================= */}
+
         <div
           className="
             hidden items-center gap-4
             md:flex
           "
         >
+          {/* NETWORK STATUS */}
+
           <div
             className={`
               flex items-center gap-2
               text-xs font-medium
               ${
                 online === true
-                  ? "text-emerald-600"
-                  : "text-neutral-500"
+                  ? "text-emerald-600 dark:text-emerald-400"
+                  : online === false
+                    ? "text-red-500"
+                    : "text-neutral-500"
               }
             `}
           >
@@ -201,10 +295,13 @@ export default function POSHeader({
                 : "Offline"}
           </div>
 
+          {/* AUTO LOCK STATUS */}
+
           <div
             className="
               flex items-center gap-2
               text-xs text-neutral-500
+              dark:text-neutral-400
             "
           >
             <Timer size={17} />
@@ -213,45 +310,82 @@ export default function POSHeader({
           </div>
         </div>
 
-        {/* Staff Profile & Actions */}
+        {/* =================================
+            STAFF PROFILE & ACTIONS
+        ================================= */}
+
         <div
           className="
             flex min-w-0 items-center
             gap-2 sm:gap-3
           "
         >
+          {/* =================================
+              STAFF PROFILE
+          ================================= */}
+
           <div
             className="
               flex min-w-0
               items-center gap-2
             "
           >
-            <div
-              className="
-                flex size-10 shrink-0
-                items-center justify-center
-                overflow-hidden rounded-full
-                bg-blue-500/10
-                text-blue-600
-              "
-            >
-              {staff.imageUrl ? (
-                /* eslint-disable-next-line @next/next/no-img-element */
-                <img
-                  src={staff.imageUrl}
-                  alt=""
-                  draggable={false}
-                  className="
-                    h-full w-full object-cover
-                  "
-                />
-              ) : (
-                <UserRound size={22} />
-              )}
+            <div className="relative shrink-0">
+
+              {/* STAFF IMAGE */}
+
+              <div
+                className="
+                  flex size-11 shrink-0
+                  items-center justify-center
+                  overflow-hidden rounded-full
+                  bg-blue-500/10
+                  text-blue-600
+                  ring-2 ring-blue-500/15
+                  dark:text-blue-400
+                "
+              >
+                {showStaffImage && staffImage ? (
+                  /* eslint-disable-next-line @next/next/no-img-element */
+                  <img
+                    key={`${staff.id}:${staffImage}`}
+                    src={staffImage}
+                    alt={staff.fullName}
+                    draggable={false}
+                    onError={() => {
+                      setFailedImage(staffImage);
+                    }}
+                    className="
+                      h-full w-full
+                      select-none
+                      object-cover
+                      object-center
+                    "
+                  />
+                ) : (
+                  <UserRound size={23} />
+                )}
+              </div>
+
+              {/* ACTIVE SESSION INDICATOR */}
+
+              <span
+                title="Staff session unlocked"
+                className="
+                  absolute bottom-0 right-0
+                  size-3 rounded-full
+                  border-2 border-white
+                  bg-emerald-500
+                  dark:border-neutral-900
+                "
+              />
             </div>
+
+            {/* STAFF INFORMATION */}
 
             <div className="min-w-0">
               <p
+                title={staff.fullName}
                 className="
                   max-w-40 truncate
                   text-sm font-semibold
@@ -264,14 +398,21 @@ export default function POSHeader({
                 className="
                   truncate text-xs
                   text-neutral-500
+                  dark:text-neutral-400
                 "
               >
                 ID: {staff.staffId}
+
                 {" · "}
+
                 {staff.role}
               </p>
             </div>
           </div>
+
+          {/* =================================
+              FULLSCREEN BUTTON
+          ================================= */}
 
           {fullscreenSupported && (
             <button
@@ -279,11 +420,17 @@ export default function POSHeader({
               onClick={() => {
                 void toggleFullscreen();
               }}
+              title={
+                fullscreen
+                  ? "Exit Full Screen"
+                  : "Full Screen"
+              }
               aria-label={
                 fullscreen
                   ? "Exit Full Screen"
                   : "Full Screen"
               }
+              aria-pressed={fullscreen}
               className={actionClass}
             >
               {fullscreen ? (
@@ -294,15 +441,28 @@ export default function POSHeader({
             </button>
           )}
 
+          {/* =================================
+              LOCK POS BUTTON
+          ================================= */}
+
           <button
             type="button"
             onClick={onLock}
-            className={`
-              ${actionClass}
+            title="Lock POS"
+            aria-label="Lock POS"
+            className="
+              flex min-h-12 min-w-12
+              touch-manipulation
+              items-center justify-center
+              gap-2 rounded-xl px-3
               bg-amber-500/10
+              text-sm font-semibold
               text-amber-600
+              transition-all
+              hover:bg-amber-500/20
+              active:scale-95
               dark:text-amber-400
-            `}
+            "
           >
             <LockKeyhole size={20} />
 
@@ -310,13 +470,24 @@ export default function POSHeader({
               Lock POS
             </span>
           </button>
+
         </div>
       </div>
+
+      {/* =================================
+          FULLSCREEN ERROR
+      ================================= */}
 
       {screenError && (
         <p
           role="alert"
-          className="text-xs text-amber-600"
+          className="
+            rounded-lg
+            bg-amber-500/10
+            px-3 py-2
+            text-xs text-amber-600
+            dark:text-amber-400
+          "
         >
           {screenError}
         </p>
