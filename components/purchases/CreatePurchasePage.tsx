@@ -1,0 +1,2795 @@
+"use client";
+
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
+
+import Link from "next/link";
+
+import { useRouter } from "next/navigation";
+
+import {
+  Search,
+  ScanLine,
+  Package,
+  ShoppingBag,
+  Trash2,
+  Save,
+  Loader2,
+  Plus,
+  Truck,
+  RefreshCw,
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  X,
+  Calculator,
+  Pencil,
+  CheckCircle2,
+} from "lucide-react";
+
+import {
+  api,
+  PurchaseError,
+} from "@/lib/purchases/client";
+
+import type {
+  Product,
+  Supplier,
+  Purchase,
+  DraftRequest,
+} from "@/lib/purchases/types";
+
+import {
+  money,
+  readQuantity,
+  readMoney,
+  calculateLineTotal,
+  calculatePurchaseTotal,
+  shopDate,
+} from "@/lib/purchases/calculations";
+
+import {
+  Heading,
+  Back,
+  ErrorBox,
+  panel,
+  input,
+  button,
+  primary,
+} from "./ui";
+
+/* ========================================
+   TYPES
+======================================== */
+
+type Props = {
+  timezone: string;
+};
+
+type PriceMode = "unit" | "total";
+
+type ShopProduct = Product & {
+  category?: string | null;
+  unitCost?: number | null;
+};
+
+type PurchaseLine = {
+  lineId: number;
+  product: ShopProduct;
+
+  quantity: string;
+
+  viss: string;
+  kyattha: string;
+
+  priceMode: PriceMode;
+  price: string;
+};
+
+type LineCalculation = {
+  quantity: number;
+  unitCost: number;
+  amount: number;
+};
+
+/* ========================================
+   CONFIGURATION
+======================================== */
+
+const PAGE_SIZE = 24;
+
+const MAX_ITEMS = 100;
+
+const CATEGORY_LABELS: Record<string, string> = {
+  ALL: "အားလုံး",
+  FOOD: "စားသောက်ကုန်",
+  VEGETABLE: "ဟင်းသီးဟင်းရွက်",
+  FRESH_FRUIT: "သစ်သီးဝလံ",
+  MEAT: "အသား",
+  FISH: "ငါး",
+  DRINK: "အချိုရည်",
+  SNACK: "မုန့်မျိုးစုံ",
+  HOUSEHOLD: "အိမ်သုံးပစ္စည်း",
+  BARCODE_PRODUCT: "Barcode ပစ္စည်း",
+  OTHER: "အခြား",
+};
+
+/* ========================================
+   UNIT HELPERS
+======================================== */
+
+function isVissUnit(unit: string) {
+  return /^(ပိဿာ|ပိသာ|viss)$/iu.test(
+    unit.trim()
+  );
+}
+
+function isDecimalUnit(unit: string) {
+  return /^(ပိဿာ|ပိသာ|viss|kg|ကီလိုဂရမ်)$/iu.test(
+    unit.trim()
+  );
+}
+
+function readWholeNumber(
+  value: string
+): number | null {
+  const text = value.trim() || "0";
+
+  if (!/^\d+$/.test(text)) {
+    return null;
+  }
+
+  const result = Number(text);
+
+  return Number.isSafeInteger(result)
+    ? result
+    : null;
+}
+
+/* ========================================
+   QUANTITY CALCULATION
+======================================== */
+
+function getQuantity(
+  item: PurchaseLine
+): number | null {
+  const unit = item.product.unit;
+
+  if (isVissUnit(unit)) {
+    const viss = readWholeNumber(
+      item.viss
+    );
+
+    const kyattha = readWholeNumber(
+      item.kyattha
+    );
+
+    if (
+      viss === null ||
+      kyattha === null ||
+      kyattha > 99
+    ) {
+      return null;
+    }
+
+    const minor = viss * 100 + kyattha;
+
+    if (
+      !Number.isSafeInteger(minor) ||
+      minor <= 0
+    ) {
+      return null;
+    }
+
+    return minor / 100;
+  }
+
+  const quantity = readQuantity(
+    item.quantity
+  );
+
+  if (quantity === null) {
+    return null;
+  }
+
+  if (
+    !isDecimalUnit(unit) &&
+    !Number.isInteger(quantity)
+  ) {
+    return null;
+  }
+
+  return quantity;
+}
+
+/* ========================================
+   PRICE CALCULATION
+
+   unit  = Quantity × Unit Cost
+   total = Total Amount ÷ Quantity
+======================================== */
+
+function getLineCalculation(
+  item: PurchaseLine
+): LineCalculation | null {
+  const quantity = getQuantity(item);
+
+  if (
+    quantity === null ||
+    !item.price.trim()
+  ) {
+    return null;
+  }
+
+  const price = readMoney(item.price);
+
+  if (price === null || price < 0) {
+    return null;
+  }
+
+  /* UNIT PRICE MODE */
+
+  if (item.priceMode === "unit") {
+    const amount = calculateLineTotal(
+      String(quantity),
+      item.price
+    );
+
+    if (amount === null) {
+      return null;
+    }
+
+    return {
+      quantity,
+      unitCost: price,
+      amount,
+    };
+  }
+
+  /* TOTAL PRICE MODE */
+
+  const amount = price;
+
+  const unitCost = amount / quantity;
+
+  if (!Number.isFinite(unitCost)) {
+    return null;
+  }
+
+  return {
+    quantity,
+    unitCost,
+    amount,
+  };
+}
+
+/* ========================================
+   BACKEND UNIT COST COMPATIBILITY
+
+   Existing Spring Boot contract currently
+   uses quantity + unitCost.
+
+   Do not silently change the user's
+   entered total when rounding unitCost.
+======================================== */
+
+function getBackendUnitCost(
+  item: PurchaseLine
+): string | null {
+  const result = getLineCalculation(item);
+
+  if (!result) {
+    return null;
+  }
+
+  if (item.priceMode === "unit") {
+    return item.price.trim();
+  }
+
+  const roundedCost =
+    result.unitCost.toFixed(2);
+
+  const calculated = calculateLineTotal(
+    String(result.quantity),
+    roundedCost
+  );
+
+  if (
+    calculated === null ||
+    Math.round(calculated * 100) !==
+      Math.round(result.amount * 100)
+  ) {
+    return null;
+  }
+
+  return roundedCost;
+}
+
+/* ========================================
+   PRODUCT RESPONSE
+======================================== */
+
+function readProducts(
+  value: unknown
+): ShopProduct[] {
+  const data = Array.isArray(value)
+    ? value
+    : value &&
+        typeof value === "object" &&
+        "products" in value
+      ? value.products
+      : null;
+
+  if (!Array.isArray(data)) {
+    throw new Error(
+      "Product API Response မမှန်ပါ။"
+    );
+  }
+
+  return data.filter(
+    (product): product is ShopProduct =>
+      product &&
+      Number.isSafeInteger(product.id) &&
+      product.id > 0 &&
+      typeof product.name === "string" &&
+      typeof product.unit === "string"
+  );
+}
+
+/* ========================================
+   SUPPLIER RESPONSE
+======================================== */
+
+function readSuppliers(
+  value: unknown
+): Supplier[] {
+  const data = Array.isArray(value)
+    ? value
+    : value &&
+        typeof value === "object" &&
+        "content" in value
+      ? value.content
+      : null;
+
+  if (!Array.isArray(data)) {
+    throw new Error(
+      "Supplier API Response မမှန်ပါ။"
+    );
+  }
+
+  return data.filter(
+    (supplier): supplier is Supplier =>
+      supplier &&
+      Number.isSafeInteger(supplier.id) &&
+      supplier.id > 0 &&
+      typeof supplier.name === "string" &&
+      (
+        supplier.status === undefined ||
+        supplier.status === "ACTIVE"
+      )
+  );
+}
+
+/* ========================================
+   PRODUCT IMAGE
+======================================== */
+
+function ProductImage({
+  product,
+}: {
+  product: ShopProduct;
+}) {
+  const [failedImage, setFailedImage] =
+    useState<string | null>(null);
+
+  const image =
+    typeof product.image === "string"
+      ? product.image
+      : null;
+
+  return (
+    <div
+      className="
+        grid size-14 shrink-0
+        place-items-center
+        overflow-hidden rounded-lg
+        bg-blue-500/5
+        dark:bg-white/5
+      "
+    >
+      {image && failedImage !== image ? (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img
+          src={image}
+          alt={product.name}
+          loading="lazy"
+          draggable={false}
+          onError={() => {
+            setFailedImage(image);
+          }}
+          className="
+            h-full w-full object-contain
+          "
+        />
+      ) : (
+        <Package
+          className="
+            size-7 text-blue-500/50
+          "
+        />
+      )}
+    </div>
+  );
+}
+
+/* ========================================
+   MONEY INPUT
+======================================== */
+
+function MoneyInput({
+  value,
+  onChange,
+  disabled,
+  placeholder = "0",
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+  placeholder?: string;
+}) {
+  return (
+    <div className="relative">
+      <input
+        type="number"
+        inputMode="decimal"
+        min="0"
+        step="0.01"
+        value={value}
+        disabled={disabled}
+        placeholder={placeholder}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+        className={`
+          ${input}
+          pr-12 text-right
+          font-medium tabular-nums
+          appearance-none
+          [&::-webkit-inner-spin-button]:appearance-none
+          [&::-webkit-outer-spin-button]:appearance-none
+        `}
+      />
+
+      <span
+        className="
+          pointer-events-none
+          absolute right-3 top-1/2
+          -translate-y-1/2
+          text-xs text-neutral-500
+        "
+      >
+        ကျပ်
+      </span>
+    </div>
+  );
+}
+
+/* ========================================
+   CREATE PURCHASE PAGE
+======================================== */
+
+export default function CreatePurchasePage({
+  timezone,
+}: Props) {
+  const router = useRouter();
+
+  const [products, setProducts] =
+    useState<ShopProduct[]>([]);
+
+  const [suppliers, setSuppliers] =
+    useState<Supplier[]>([]);
+
+  const [items, setItems] =
+    useState<PurchaseLine[]>([]);
+
+  const [query, setQuery] =
+    useState("");
+
+  const [category, setCategory] =
+    useState("ALL");
+
+  const [page, setPage] =
+    useState(1);
+
+  const [supplierId, setSupplierId] =
+    useState("");
+
+  const [purchaseDate, setPurchaseDate] =
+    useState("");
+
+  const [invoiceNo, setInvoiceNo] =
+    useState("");
+
+  const [note, setNote] =
+    useState("");
+
+  const [transportCost, setTransportCost] =
+    useState("0");
+
+  const [discountAmount, setDiscountAmount] =
+    useState("0");
+
+  const [otherCost, setOtherCost] =
+    useState("0");
+
+  const [loading, setLoading] =
+    useState(true);
+
+  const [busy, setBusy] =
+    useState(false);
+
+  const [reload, setReload] =
+    useState(0);
+
+  const [error, setError] =
+    useState("");
+
+  const [loadError, setLoadError] =
+    useState("");
+
+  const [uncertain, setUncertain] =
+    useState(false);
+
+  const [savedId, setSavedId] =
+    useState<number | null>(null);
+
+  /* PRODUCT DIALOG */
+
+  const [selectedProduct, setSelectedProduct] =
+    useState<ShopProduct | null>(null);
+
+  const [editingLineId, setEditingLineId] =
+    useState<number | null>(null);
+
+  const [dialogQuantity, setDialogQuantity] =
+    useState("1");
+
+  const [dialogViss, setDialogViss] =
+    useState("1");
+
+  const [dialogKyattha, setDialogKyattha] =
+    useState("0");
+
+  const [dialogPriceMode, setDialogPriceMode] =
+    useState<PriceMode>("total");
+
+  const [dialogPrice, setDialogPrice] =
+    useState("");
+
+  const [dialogError, setDialogError] =
+    useState("");
+
+  /* REFERENCES */
+
+  const nextLineId = useRef(1);
+
+  const savingRef = useRef(false);
+
+  const requestRef =
+    useRef<DraftRequest | null>(null);
+
+  const searchRef =
+    useRef<HTMLInputElement>(null);
+
+  const locked =
+    busy ||
+    uncertain ||
+    savedId !== null;
+
+  /* ======================================
+     DEFAULT DATE
+  ====================================== */
+
+  useEffect(() => {
+    setPurchaseDate(
+      (current) =>
+        current || shopDate(timezone)
+    );
+  }, [timezone]);
+
+  /* ======================================
+     LOAD PRODUCTS & SUPPLIERS
+  ====================================== */
+
+  useEffect(() => {
+    let live = true;
+
+    setLoading(true);
+    setLoadError("");
+
+    Promise.all([
+      api<unknown>("products"),
+
+      api<unknown>(
+        "suppliers?page=0&size=100"
+      ),
+    ])
+      .then(
+        ([productData, supplierData]) => {
+          if (!live) return;
+
+          setProducts(
+            readProducts(productData)
+          );
+
+          setSuppliers(
+            readSuppliers(supplierData)
+          );
+
+          setPage(1);
+        }
+      )
+
+      .catch((err) => {
+        if (!live) return;
+
+        setLoadError(
+          err instanceof Error
+            ? err.message
+            : "Purchase Data ဖတ်၍ မရပါ။"
+        );
+      })
+
+      .finally(() => {
+        if (live) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      live = false;
+    };
+  }, [reload]);
+
+  /* ======================================
+     BEFORE UNLOAD PROTECTION
+  ====================================== */
+
+  useEffect(() => {
+    if (
+      savedId !== null ||
+      (!items.length && !busy && !uncertain)
+    ) {
+      return;
+    }
+
+    function warn(
+      event: BeforeUnloadEvent
+    ) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+
+    window.addEventListener(
+      "beforeunload",
+      warn
+    );
+
+    return () => {
+      window.removeEventListener(
+        "beforeunload",
+        warn
+      );
+    };
+  }, [
+    items.length,
+    busy,
+    uncertain,
+    savedId,
+  ]);
+
+  /* ======================================
+     PRODUCT CATEGORIES
+  ====================================== */
+
+  const categories = useMemo(() => {
+    const values = products.map(
+      (product) =>
+        product.category || "OTHER"
+    );
+
+    return [
+      "ALL",
+      ...Array.from(new Set(values)),
+    ];
+  }, [products]);
+
+  /* ======================================
+     PRODUCT FILTER
+  ====================================== */
+
+  const filteredProducts = useMemo(() => {
+    const text =
+      query.trim().toLowerCase();
+
+    return products.filter((product) => {
+      const categoryMatched =
+        category === "ALL" ||
+        (product.category || "OTHER") === category;
+
+      const searchMatched =
+        !text ||
+        [
+          product.name,
+          product.sku,
+          product.barcode,
+        ].some((value) =>
+          String(value ?? "")
+            .toLowerCase()
+            .includes(text)
+        );
+
+      return categoryMatched && searchMatched;
+    });
+  }, [
+    products,
+    query,
+    category,
+  ]);
+
+  /* ======================================
+     PAGINATION
+  ====================================== */
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(
+      filteredProducts.length / PAGE_SIZE
+    )
+  );
+
+  const currentPage = Math.min(
+    page,
+    totalPages
+  );
+
+  const start =
+    (currentPage - 1) * PAGE_SIZE;
+
+  const visibleProducts =
+    filteredProducts.slice(
+      start,
+      start + PAGE_SIZE
+    );
+
+  /* ======================================
+     PURCHASE SUMMARY
+  ====================================== */
+
+  const summary = useMemo(() => {
+    const lines = [];
+
+    for (const item of items) {
+      const result =
+        getLineCalculation(item);
+
+      const unitCost =
+        getBackendUnitCost(item);
+
+      if (!result || unitCost === null) {
+        return null;
+      }
+
+      lines.push({
+        quantity: String(result.quantity),
+        unitCost,
+      });
+    }
+
+    return calculatePurchaseTotal(
+      lines,
+      transportCost,
+      discountAmount,
+      otherCost
+    );
+  }, [
+    items,
+    transportCost,
+    discountAmount,
+    otherCost,
+  ]);
+
+  /* ======================================
+     DIALOG CALCULATION
+  ====================================== */
+
+  const dialogItem: PurchaseLine | null =
+    selectedProduct
+      ? {
+          lineId: editingLineId ?? 0,
+
+          product: selectedProduct,
+
+          quantity: dialogQuantity,
+
+          viss: dialogViss,
+
+          kyattha: dialogKyattha,
+
+          priceMode: dialogPriceMode,
+
+          price: dialogPrice,
+        }
+      : null;
+
+  const dialogResult =
+    dialogItem
+      ? getLineCalculation(dialogItem)
+      : null;
+
+  /* ======================================
+     OPEN PRODUCT DIALOG
+  ====================================== */
+
+  function openProduct(
+    product: ShopProduct
+  ) {
+    if (locked || loading) return;
+
+    if (!product.unit.trim()) {
+      setError(
+        `${product.name} အတွက် ယူနစ် သတ်မှတ်ထားခြင်း မရှိပါ။`
+      );
+
+      return;
+    }
+
+    if (items.length >= MAX_ITEMS) {
+      setError(
+        "ပစ္စည်းစာရင်း အများဆုံး ၁၀၀ ကြောင်းသာ ထည့်နိုင်ပါသည်။"
+      );
+
+      return;
+    }
+
+    setError("");
+
+    setSelectedProduct(product);
+
+    setEditingLineId(null);
+
+    setDialogQuantity("1");
+
+    setDialogViss("1");
+
+    setDialogKyattha("0");
+
+    setDialogPriceMode("total");
+
+    setDialogPrice("");
+
+    setDialogError("");
+  }
+
+  /* ======================================
+     EDIT PRODUCT
+  ====================================== */
+
+  function editProduct(
+    item: PurchaseLine
+  ) {
+    if (locked) return;
+
+    setSelectedProduct(
+      item.product
+    );
+
+    setEditingLineId(
+      item.lineId
+    );
+
+    setDialogQuantity(
+      item.quantity
+    );
+
+    setDialogViss(
+      item.viss
+    );
+
+    setDialogKyattha(
+      item.kyattha
+    );
+
+    setDialogPriceMode(
+      item.priceMode
+    );
+
+    setDialogPrice(
+      item.price
+    );
+
+    setDialogError("");
+  }
+
+  /* ======================================
+     CHANGE PRICE MODE
+  ====================================== */
+
+  function changePriceMode(
+    mode: PriceMode
+  ) {
+    if (mode === dialogPriceMode) {
+      return;
+    }
+
+    if (dialogResult) {
+      const value =
+        mode === "unit"
+          ? dialogResult.unitCost
+          : dialogResult.amount;
+
+      const formatted =
+        value.toFixed(2);
+
+      const checkItem = dialogItem
+        ? {
+            ...dialogItem,
+            priceMode: mode,
+            price: formatted,
+          }
+        : null;
+
+      const converted = checkItem
+        ? getLineCalculation(checkItem)
+        : null;
+
+      // Preserve the amount when changing modes.
+      if (
+        converted &&
+        Math.round(converted.amount * 100) ===
+          Math.round(dialogResult.amount * 100)
+      ) {
+        setDialogPrice(formatted);
+      } else {
+        setDialogPrice("");
+      }
+    } else {
+      setDialogPrice("");
+    }
+
+    setDialogPriceMode(mode);
+
+    setDialogError("");
+  }
+
+  /* ======================================
+     CLOSE DIALOG
+  ====================================== */
+
+  function closeDialog() {
+    setSelectedProduct(null);
+
+    setEditingLineId(null);
+
+    setDialogError("");
+  }
+
+  /* ======================================
+     CONFIRM PRODUCT
+  ====================================== */
+
+  function confirmProduct() {
+    if (locked || !dialogItem) {
+      return;
+    }
+
+    const result =
+      getLineCalculation(dialogItem);
+
+    if (!result) {
+      setDialogError(
+        "အရေအတွက်နှင့် ဝယ်ဈေးကို စစ်ဆေးပါ။"
+      );
+
+      return;
+    }
+
+    const backendCost =
+      getBackendUnitCost(dialogItem);
+
+    if (backendCost === null) {
+      setDialogError(
+        "စုစုပေါင်းဝယ်ဈေးကို ဒသမနှစ်နေရာပါ တစ်ယူနစ်ဝယ်ဈေးဖြင့် အတိအကျ ပြောင်း၍မရပါ။ Backend Total Price Mode လိုအပ်ပါသည်။"
+      );
+
+      return;
+    }
+
+    if (editingLineId !== null) {
+      setItems((previous) =>
+        previous.map((item) =>
+          item.lineId === editingLineId
+            ? {
+                ...dialogItem,
+                lineId: editingLineId,
+              }
+            : item
+        )
+      );
+    } else {
+      if (items.length >= MAX_ITEMS) {
+        return;
+      }
+
+      const lineId =
+        nextLineId.current++;
+
+      setItems((previous) => [
+        ...previous,
+        {
+          ...dialogItem,
+          lineId,
+        },
+      ]);
+    }
+
+    closeDialog();
+
+    setError("");
+  }
+
+  /* ======================================
+     BARCODE SEARCH
+  ====================================== */
+
+  function handleBarcode(
+    event: FormEvent<HTMLFormElement>
+  ) {
+    event.preventDefault();
+
+    if (locked || loading) return;
+
+    const text = query.trim();
+
+    if (!text) return;
+
+    const matched = products.filter(
+      (product) =>
+        product.barcode === text ||
+        String(product.sku ?? "")
+          .toLowerCase() ===
+          text.toLowerCase()
+    );
+
+    if (matched.length !== 1) {
+      setError(
+        matched.length > 1
+          ? "Barcode တူညီသော ပစ္စည်းများ ရှိနေပါသည်။"
+          : "Barcode နှင့် ကိုက်ညီသော ပစ္စည်း မတွေ့ပါ။"
+      );
+
+      return;
+    }
+
+    openProduct(matched[0]);
+
+    setQuery("");
+
+    setPage(1);
+  }
+
+  /* ======================================
+     REMOVE PURCHASE ITEM
+  ====================================== */
+
+  function removeItem(
+    lineId: number
+  ) {
+    if (locked) return;
+
+    setItems((previous) =>
+      previous.filter(
+        (item) => item.lineId !== lineId
+      )
+    );
+
+    setError("");
+  }
+
+  /* ======================================
+     CLEAR CART
+  ====================================== */
+
+  function clearItems() {
+    if (locked || !items.length) {
+      return;
+    }
+
+    if (
+      !window.confirm(
+        "ဝယ်ယူစာရင်းအားလုံး ဖျက်မည်လား။"
+      )
+    ) {
+      return;
+    }
+
+    setItems([]);
+
+    setError("");
+  }
+
+  /* ======================================
+     CREATE PURCHASE PAYLOAD
+  ====================================== */
+
+  function createPayload():
+    DraftRequest | null {
+    if (!purchaseDate) {
+      setError(
+        "ဝယ်ယူမည့် ရက်စွဲ ရွေးချယ်ပါ။"
+      );
+
+      return null;
+    }
+
+    if (!items.length) {
+      setError(
+        "ဝယ်ယူမည့် ပစ္စည်း အနည်းဆုံးတစ်မျိုး ရွေးချယ်ပါ။"
+      );
+
+      return null;
+    }
+
+    if (!summary) {
+      setError(
+        "ဝယ်ယူငွေ၊ အရေအတွက် သို့မဟုတ် လျှော့ဈေး မမှန်ပါ။"
+      );
+
+      return null;
+    }
+
+    const selectedSupplier =
+      supplierId
+        ? Number(supplierId)
+        : null;
+
+    if (
+      selectedSupplier !== null &&
+      !suppliers.some(
+        (supplier) =>
+          supplier.id === selectedSupplier
+      )
+    ) {
+      setError(
+        "Supplier အချက်အလက် မမှန်ပါ။"
+      );
+
+      return null;
+    }
+
+    const requestItems:
+      DraftRequest["items"] = [];
+
+    for (const item of items) {
+      const calculation =
+        getLineCalculation(item);
+
+      const cost =
+        getBackendUnitCost(item);
+
+      if (!calculation || cost === null) {
+        setError(
+          `${item.product.name} ၏ ဝယ်ဈေးကို စစ်ဆေးပါ။`
+        );
+
+        return null;
+      }
+
+      requestItems.push({
+        productId: item.product.id,
+
+        quantity: calculation.quantity,
+
+        purchaseUnit: item.product.unit,
+
+        unitCost: Number(cost),
+      });
+    }
+
+    return {
+      requestId: crypto.randomUUID(),
+
+      supplierId: selectedSupplier,
+
+      purchaseDate,
+
+      invoiceNo: invoiceNo.trim(),
+
+      note: note.trim(),
+
+      transportCost:
+        summary.transportCost,
+
+      discountAmount:
+        summary.discountAmount,
+
+      otherCost:
+        summary.otherCost,
+
+      expectedGrandTotal:
+        summary.grandTotal,
+
+      items: requestItems,
+    };
+  }
+
+  /* ======================================
+     SAVE PURCHASE
+  ====================================== */
+
+  async function savePurchase() {
+    if (
+      savingRef.current ||
+      savedId !== null ||
+      selectedProduct !== null
+    ) {
+      return;
+    }
+
+    if (
+      !uncertain &&
+      (loading || loadError)
+    ) {
+      return;
+    }
+
+    setError("");
+
+    let payload = requestRef.current;
+
+    if (!payload) {
+      try {
+        payload = createPayload();
+      } catch {
+        setError(
+          "Purchase Request တည်ဆောက်၍ မရပါ။ HTTPS သို့မဟုတ် localhost ဖြင့် အသုံးပြုပါ။"
+        );
+
+        return;
+      }
+
+      if (!payload) return;
+
+      if (
+        !window.confirm(
+          `စုစုပေါင်း ${money(
+            payload.expectedGrandTotal
+          )} တန်ဖိုးရှိ ဝယ်ယူစာရင်းကို သိမ်းမည်လား။`
+        )
+      ) {
+        return;
+      }
+
+      requestRef.current = payload;
+    }
+
+    savingRef.current = true;
+
+    setBusy(true);
+
+    try {
+      const result = await api<
+        Purchase | {
+          purchase: Purchase;
+        }
+      >(
+        "purchases",
+        payload
+      );
+
+      const purchase =
+        "purchase" in result
+          ? result.purchase
+          : result;
+
+      if (
+        !purchase ||
+        !Number.isSafeInteger(purchase.id) ||
+        purchase.id <= 0 ||
+        purchase.status !== "DRAFT"
+      ) {
+        throw new PurchaseError(
+          "ဝယ်ယူစာရင်း သိမ်းဆည်းမှုကို အတည်မပြုနိုင်ပါ။",
+          true,
+          502
+        );
+      }
+
+      setSavedId(purchase.id);
+
+      setUncertain(false);
+
+      requestRef.current = null;
+
+      router.replace(
+        `/dashboard/purchases/${purchase.id}`
+      );
+
+    } catch (err) {
+      const unknown =
+        uncertain ||
+        !(err instanceof PurchaseError) ||
+        err.uncertain;
+
+      setUncertain(unknown);
+
+      if (!unknown) {
+        requestRef.current = null;
+      }
+
+      setError(
+        [
+          err instanceof Error
+            ? err.message
+            : "ဝယ်ယူစာရင်း သိမ်း၍ မရပါ။",
+
+          unknown
+            ? `Request ID: ${payload.requestId}`
+            : "",
+        ]
+          .filter(Boolean)
+          .join("\n")
+      );
+
+    } finally {
+      savingRef.current = false;
+
+      setBusy(false);
+    }
+  }
+
+  /* ======================================
+     RENDER
+  ====================================== */
+
+  return (
+    <main
+      className="
+        mx-auto w-full min-w-0
+        space-y-3 p-2 sm:p-4
+      "
+    >
+
+      {/* =================================
+          HEADER
+      ================================= */}
+
+      <Heading
+        title="New Purchase"
+        description="Binhlaig Shop · ဝယ်ယူစာရင်းအသစ်"
+      >
+        {!busy && !uncertain && (
+          <Back />
+        )}
+      </Heading>
+
+      <ErrorBox message={loadError} />
+
+      <ErrorBox message={error} />
+
+      {/* UNCERTAIN REQUEST */}
+
+      {uncertain && (
+        <div
+          role="alert"
+          className="
+            flex items-start gap-3
+            rounded-xl bg-amber-500/10
+            p-4 text-sm text-amber-700
+            dark:text-amber-300
+          "
+        >
+          <AlertTriangle
+            className="size-5 shrink-0"
+          />
+
+          <div className="space-y-2">
+            <p className="font-semibold">
+              ဝယ်ယူစာရင်း အခြေအနေ မသေချာပါ။
+            </p>
+
+            <p className="text-xs leading-relaxed">
+              Request အသစ် မပြုလုပ်ပါနှင့်။
+              Page ကို Reload သို့မဟုတ် ပိတ်ခြင်း
+              မလုပ်ပါနှင့်။ မူလ Request ID ဖြင့်သာ
+              ပြန်လည်စမ်းသပ်ပါ။
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* =================================
+          PURCHASE INFORMATION
+      ================================= */}
+
+      <section className={panel}>
+
+        <div
+          className="
+            mb-3 flex flex-wrap
+            items-center justify-between gap-2
+          "
+        >
+          <h2 className="text-sm font-semibold">
+            Purchase Information
+          </h2>
+
+          <span
+            className="
+              rounded-md bg-amber-500/10
+              px-2 py-1 text-[10px]
+              font-semibold text-amber-600
+              dark:text-amber-400
+            "
+          >
+            DRAFT
+          </span>
+        </div>
+
+        <div
+          className="
+            grid grid-cols-1 gap-3
+            sm:grid-cols-2
+            xl:grid-cols-3
+          "
+        >
+
+          {/* SUPPLIER */}
+
+          <label className="space-y-1">
+            <span className="text-xs font-medium">
+              ရောင်းသွင်းသူ / ဆိုင်အမည်
+            </span>
+
+            <select
+              value={supplierId}
+              disabled={locked || loading}
+              onChange={(event) => {
+                setSupplierId(
+                  event.target.value
+                );
+              }}
+              className={`
+                ${input}
+                dark:bg-neutral-900
+              `}
+            >
+              <option value="">
+                Supplier မသတ်မှတ်ပါ
+              </option>
+
+              {suppliers.map((supplier) => (
+                <option
+                  key={supplier.id}
+                  value={supplier.id}
+                >
+                  {supplier.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {/* PURCHASE DATE */}
+
+          <label className="space-y-1">
+            <span className="text-xs font-medium">
+              ဝယ်ယူရက်
+            </span>
+
+            <input
+              type="date"
+              value={purchaseDate}
+              disabled={locked}
+              onChange={(event) => {
+                setPurchaseDate(
+                  event.target.value
+                );
+              }}
+              className={input}
+            />
+          </label>
+
+          {/* INVOICE */}
+
+          <label className="space-y-1">
+            <span className="text-xs font-medium">
+              Invoice No.
+            </span>
+
+            <input
+              value={invoiceNo}
+              disabled={locked}
+              maxLength={100}
+              placeholder="Optional"
+              onChange={(event) => {
+                setInvoiceNo(
+                  event.target.value
+                );
+              }}
+              className={input}
+            />
+          </label>
+        </div>
+
+        {!locked && (
+          <Link
+            href="/dashboard/suppliers"
+            target="_blank"
+            rel="noopener"
+            className="
+              mt-3 inline-flex items-center
+              gap-2 text-xs font-medium
+              text-blue-600
+              dark:text-blue-400
+            "
+          >
+            <Truck size={15} />
+
+            Manage Suppliers
+          </Link>
+        )}
+      </section>
+
+      {/* =================================
+          WORKSPACE
+      ================================= */}
+
+      <div
+        className="
+          grid min-w-0 items-start gap-3
+          lg:grid-cols-[minmax(0,1fr)_380px]
+          2xl:grid-cols-[minmax(0,1fr)_450px]
+        "
+      >
+
+        {/* =================================
+            PRODUCT CATALOG
+        ================================= */}
+
+        <section
+          className={`
+            ${panel}
+            min-w-0 space-y-3
+          `}
+        >
+
+          <div
+            className="
+              flex items-center
+              justify-between gap-2
+            "
+          >
+            <h2 className="text-sm font-semibold">
+              Select Products
+            </h2>
+
+            <span className="text-xs text-neutral-500">
+              {filteredProducts.length} Items
+            </span>
+          </div>
+
+          {/* SEARCH */}
+
+          <form
+            onSubmit={handleBarcode}
+            className="flex gap-2"
+          >
+            <div className="relative min-w-0 flex-1">
+
+              <Search
+                size={17}
+                className="
+                  absolute left-3 top-1/2
+                  -translate-y-1/2
+                  text-neutral-400
+                "
+              />
+
+              <input
+                ref={searchRef}
+                value={query}
+                disabled={locked || loading}
+                autoComplete="off"
+                placeholder="Product / SKU / Barcode"
+                onChange={(event) => {
+                  setQuery(event.target.value);
+
+                  setPage(1);
+                }}
+                className={`${input} pl-10 pr-8`}
+              />
+
+              {query && !locked && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => {
+                    setQuery("");
+
+                    setPage(1);
+                  }}
+                  className="
+                    absolute right-2 top-1/2
+                    -translate-y-1/2
+                    p-1 text-neutral-400
+                  "
+                >
+                  <X size={16} />
+                </button>
+              )}
+            </div>
+
+            <button
+              type="submit"
+              disabled={locked || loading}
+              aria-label="Search barcode"
+              className={primary}
+            >
+              <ScanLine size={19} />
+            </button>
+
+            <button
+              type="button"
+              disabled={locked || loading}
+              aria-label="Refresh products"
+              onClick={() => {
+                setReload(
+                  (value) => value + 1
+                );
+              }}
+              className={button}
+            >
+              <RefreshCw
+                size={17}
+                className={
+                  loading ? "animate-spin" : ""
+                }
+              />
+            </button>
+          </form>
+
+          {/* =================================
+              CATEGORY FILTER
+          ================================= */}
+
+          <div
+            className="
+              flex gap-2 overflow-x-auto
+              pb-2
+            "
+          >
+            {categories.map((value) => (
+              <button
+                key={value}
+                type="button"
+                disabled={locked}
+                onClick={() => {
+                  setCategory(value);
+
+                  setPage(1);
+                }}
+                className={`
+                  shrink-0 rounded-lg
+                  px-3 py-2
+                  text-xs font-medium
+                  transition-colors
+                  ${
+                    category === value
+                      ? "bg-blue-600 text-white"
+                      : `
+                        bg-neutral-100
+                        text-neutral-600
+                        dark:bg-white/5
+                        dark:text-neutral-300
+                      `
+                  }
+                `}
+              >
+                {CATEGORY_LABELS[value] ||
+                  value}
+              </button>
+            ))}
+          </div>
+
+          {/* LOADING */}
+
+          {loading && (
+            <div
+              role="status"
+              className="
+                flex flex-col items-center
+                gap-3 py-14
+              "
+            >
+              <Loader2
+                className="
+                  size-8 animate-spin
+                  text-blue-600
+                "
+              />
+
+              <p className="text-sm text-neutral-500">
+                Loading Products...
+              </p>
+            </div>
+          )}
+
+          {/* =================================
+              PRODUCT GRID
+          ================================= */}
+
+          {!loading && (
+            <div
+              className="
+                grid grid-cols-2 gap-2
+                sm:grid-cols-3
+                md:grid-cols-4
+                lg:grid-cols-3
+                xl:grid-cols-5
+                2xl:grid-cols-7
+              "
+            >
+              {visibleProducts.map((product) => {
+                const selectedCount =
+                  items.filter(
+                    (item) =>
+                      item.product.id === product.id
+                  ).length;
+
+                return (
+                  <button
+                    key={product.id}
+                    type="button"
+                    disabled={locked || Boolean(loadError)}
+                    onClick={() => {
+                      openProduct(product);
+                    }}
+                    className={`
+                      group relative flex
+                      min-w-0 flex-col
+                      items-center gap-2
+                      rounded-xl p-2
+                      text-center
+                      touch-manipulation
+                      transition-all
+                      active:scale-95
+                      disabled:opacity-40
+                      ring-1
+
+                      ${
+                        selectedCount
+                          ? `
+                            bg-blue-500/10
+                            ring-blue-500/50
+                            shadow-[0_0_20px_rgba(59,130,246,0.25)]
+                          `
+                          : `
+                            bg-white
+                            ring-neutral-200
+                            dark:bg-neutral-950
+                            dark:ring-white/10
+                            hover:ring-blue-500/60
+                            hover:shadow-[0_0_20px_rgba(59,130,246,0.2)]
+                          `
+                      }
+                    `}
+                  >
+                    <ProductImage
+                      product={product}
+                    />
+
+                    <h3
+                      className="
+                        line-clamp-2 min-h-8
+                        text-xs font-semibold
+                      "
+                    >
+                      {product.name}
+                    </h3>
+
+                    <p
+                      className="
+                        text-[10px]
+                        text-neutral-500
+                      "
+                    >
+                      Stock:{" "}
+                      {Number.isFinite(product.stock)
+                        ? product.stock
+                        : "—"}{" "}
+                      {product.unit}
+                    </p>
+
+                    <span
+                      className="
+                        flex items-center gap-1
+                        text-[10px]
+                        font-medium text-blue-600
+                        dark:text-blue-400
+                      "
+                    >
+                      <Plus size={13} />
+
+                      Purchase
+                    </span>
+
+                    {selectedCount > 0 && (
+                      <span
+                        className="
+                          absolute right-1.5 top-1.5
+                          rounded-md bg-blue-600
+                          px-1.5 py-0.5
+                          text-[10px] text-white
+                        "
+                      >
+                        {selectedCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {!loading &&
+            !visibleProducts.length && (
+              <div
+                className="
+                  flex flex-col items-center
+                  gap-3 py-12
+                  text-neutral-400
+                "
+              >
+                <Package size={40} />
+
+                <p className="text-sm">
+                  ကုန်ပစ္စည်း မတွေ့ပါ။
+                </p>
+              </div>
+            )}
+
+          {/* PAGINATION */}
+
+          {!loading &&
+            filteredProducts.length > 0 && (
+              <div
+                className="
+                  flex items-center
+                  justify-between gap-2
+                  border-t border-neutral-200
+                  pt-3 dark:border-white/10
+                "
+              >
+                <button
+                  type="button"
+                  disabled={
+                    locked ||
+                    currentPage <= 1
+                  }
+                  onClick={() => {
+                    setPage(currentPage - 1);
+                  }}
+                  className={button}
+                >
+                  <ChevronLeft size={18} />
+                </button>
+
+                <span className="text-xs tabular-nums">
+                  Page {currentPage} / {totalPages}
+                </span>
+
+                <button
+                  type="button"
+                  disabled={
+                    locked ||
+                    currentPage >= totalPages
+                  }
+                  onClick={() => {
+                    setPage(currentPage + 1);
+                  }}
+                  className={button}
+                >
+                  <ChevronRight size={18} />
+                </button>
+              </div>
+            )}
+        </section>
+
+        {/* =================================
+            PURCHASE CART
+        ================================= */}
+
+        <aside
+          className={`
+            ${panel}
+            min-w-0 space-y-3
+          `}
+        >
+
+          <div
+            className="
+              flex items-center
+              justify-between gap-2
+            "
+          >
+            <div className="flex items-center gap-2">
+              <ShoppingBag
+                size={20}
+                className="text-blue-600"
+              />
+
+              <h2 className="text-sm font-semibold">
+                Purchase Cart
+              </h2>
+
+              <span
+                className="
+                  rounded-md bg-blue-500/10
+                  px-2 py-1 text-xs
+                  text-blue-600
+                  dark:text-blue-400
+                "
+              >
+                {items.length}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              disabled={
+                locked || !items.length
+              }
+              onClick={clearItems}
+              aria-label="Clear cart"
+              className="
+                rounded-lg bg-red-500/10
+                p-2 text-red-500
+                disabled:opacity-40
+              "
+            >
+              <Trash2 size={17} />
+            </button>
+          </div>
+
+          {/* =================================
+              CART ITEMS
+          ================================= */}
+
+          <div
+            className="
+              max-h-[400px] space-y-2
+              overflow-y-auto
+              overscroll-contain p-1
+            "
+          >
+            {items.map((item) => {
+              const result =
+                getLineCalculation(item);
+
+              return (
+                <div
+                  key={item.lineId}
+                  className="
+                    space-y-2 rounded-xl
+                    bg-neutral-50 p-3
+                    ring-1 ring-black/5
+                    dark:bg-white/5
+                    dark:ring-white/5
+                  "
+                >
+                  <div className="flex items-center gap-2">
+
+                    <ProductImage
+                      product={item.product}
+                    />
+
+                    <div className="min-w-0 flex-1">
+                      <h3
+                        className="
+                          truncate text-sm
+                          font-semibold
+                        "
+                      >
+                        {item.product.name}
+                      </h3>
+
+                      <p
+                        className="
+                          mt-1 text-xs
+                          text-neutral-500
+                        "
+                      >
+                        {result?.quantity ?? "—"}{" "}
+                        {item.product.unit}
+                      </p>
+
+                      <p
+                        className="
+                          mt-1 text-[10px]
+                          text-blue-600
+                          dark:text-blue-400
+                        "
+                      >
+                        {item.priceMode === "total"
+                          ? "Total Price"
+                          : "Unit Price"}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={locked}
+                      aria-label="Edit item"
+                      onClick={() => {
+                        editProduct(item);
+                      }}
+                      className="
+                        rounded-lg
+                        bg-blue-500/10 p-2
+                        text-blue-600
+                        disabled:opacity-40
+                      "
+                    >
+                      <Pencil size={15} />
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={locked}
+                      aria-label="Remove item"
+                      onClick={() => {
+                        removeItem(item.lineId);
+                      }}
+                      className="
+                        rounded-lg
+                        bg-red-500/10 p-2
+                        text-red-500
+                        disabled:opacity-40
+                      "
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+
+                  <div
+                    className="
+                      flex items-center
+                      justify-between gap-2
+                      text-xs
+                    "
+                  >
+                    <span className="text-neutral-500">
+                      တစ်ယူနစ် ဝယ်ဈေး
+                    </span>
+
+                    <span className="tabular-nums">
+                      {result
+                        ? money(result.unitCost)
+                        : "—"}
+                    </span>
+                  </div>
+
+                  <div
+                    className="
+                      flex items-center
+                      justify-between gap-2
+                      border-t border-neutral-200
+                      pt-2 dark:border-white/10
+                    "
+                  >
+                    <span className="text-xs text-neutral-500">
+                      စုစုပေါင်း
+                    </span>
+
+                    <span
+                      className="
+                        text-sm font-bold
+                        tabular-nums
+                        text-blue-600
+                        dark:text-blue-400
+                      "
+                    >
+                      {result
+                        ? money(result.amount)
+                        : "—"}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+
+            {!items.length && (
+              <div
+                className="
+                  flex flex-col items-center
+                  gap-3 py-10
+                  text-neutral-400
+                "
+              >
+                <ShoppingBag
+                  size={42}
+                  className="opacity-40"
+                />
+
+                <p className="text-sm">
+                  Purchase Cart is empty
+                </p>
+
+                <p className="text-xs">
+                  ဝယ်ယူမည့်ပစ္စည်း ရွေးချယ်ပါ။
+                </p>
+              </div>
+            )}
+          </div>
+
+          {/* =================================
+              PURCHASE SUMMARY
+          ================================= */}
+
+          <div
+            className="
+              space-y-3 border-t
+              border-neutral-200 pt-3
+              dark:border-white/10
+            "
+          >
+
+            <div className="flex items-center gap-2">
+              <Calculator
+                size={18}
+                className="text-blue-600"
+              />
+
+              <h2 className="text-sm font-semibold">
+                Purchase Summary
+              </h2>
+            </div>
+
+            <div className="flex justify-between gap-2">
+              <span className="text-xs text-neutral-500">
+                ကုန်ပစ္စည်းဝယ်ယူငွေ
+              </span>
+
+              <span className="text-sm font-semibold tabular-nums">
+                {summary
+                  ? money(summary.subtotal)
+                  : "—"}
+              </span>
+            </div>
+
+            <label className="block space-y-1">
+              <span className="text-xs text-neutral-500">
+                သယ်ယူစရိတ်
+              </span>
+
+              <MoneyInput
+                value={transportCost}
+                onChange={setTransportCost}
+                disabled={locked}
+              />
+            </label>
+
+            <div className="grid grid-cols-2 gap-2">
+
+              <label className="space-y-1">
+                <span className="text-xs text-neutral-500">
+                  လျှော့ဈေး
+                </span>
+
+                <MoneyInput
+                  value={discountAmount}
+                  onChange={setDiscountAmount}
+                  disabled={locked}
+                />
+              </label>
+
+              <label className="space-y-1">
+                <span className="text-xs text-neutral-500">
+                  အခြားဝယ်ယူစရိတ်
+                </span>
+
+                <MoneyInput
+                  value={otherCost}
+                  onChange={setOtherCost}
+                  disabled={locked}
+                />
+              </label>
+            </div>
+
+            {/* GRAND TOTAL */}
+
+            <div
+              className="
+                rounded-xl
+                bg-blue-500/10 p-4
+              "
+            >
+              <p className="text-xs text-neutral-500">
+                စုစုပေါင်း ဝယ်ယူငွေ
+              </p>
+
+              <p
+                className="
+                  mt-2 break-all
+                  text-2xl font-bold
+                  tabular-nums
+                  text-blue-600
+                  dark:text-blue-400
+                "
+              >
+                {summary
+                  ? money(summary.grandTotal)
+                  : "—"}
+              </p>
+            </div>
+
+            {/* NOTE */}
+
+            <label className="block space-y-1">
+              <span className="text-xs text-neutral-500">
+                မှတ်ချက်
+              </span>
+
+              <textarea
+                rows={2}
+                maxLength={2000}
+                value={note}
+                disabled={locked}
+                onChange={(event) => {
+                  setNote(event.target.value);
+                }}
+                placeholder="Optional note"
+                className={`${input} resize-y`}
+              />
+            </label>
+
+            {/* SAVE BUTTON */}
+
+            {savedId !== null ? (
+              <Link
+                href={`/dashboard/purchases/${savedId}`}
+                className={`${primary} w-full`}
+              >
+                <CheckCircle2 size={18} />
+
+                ဝယ်ယူစာရင်း ကြည့်ရန်
+              </Link>
+            ) : (
+              <button
+                type="button"
+                disabled={
+                  busy ||
+                  selectedProduct !== null ||
+                  (
+                    !uncertain &&
+                    (
+                      loading ||
+                      Boolean(loadError) ||
+                      !items.length ||
+                      !summary
+                    )
+                  )
+                }
+                onClick={() => {
+                  void savePurchase();
+                }}
+                className={`
+                  ${primary}
+                  min-h-14 w-full
+                `}
+              >
+                {busy ? (
+                  <Loader2
+                    className="size-5 animate-spin"
+                  />
+                ) : (
+                  <Save size={19} />
+                )}
+
+                {busy
+                  ? "Saving..."
+                  : uncertain
+                    ? "Retry Same Request"
+                    : "ဝယ်ယူစာရင်း သိမ်းမည်"}
+              </button>
+            )}
+
+            <p
+              className="
+                text-center text-[10px]
+                leading-relaxed
+                text-neutral-500
+              "
+            >
+              Draft သိမ်းထားချိန်တွင် Stock မတိုးသေးပါ။
+              Confirm Purchase လုပ်မှ Stock တိုးပါမည်။
+            </p>
+          </div>
+        </aside>
+      </div>
+
+      {/* =================================
+          PRODUCT PURCHASE DIALOG
+      ================================= */}
+
+      {selectedProduct && dialogItem && (
+        <div
+          className="
+            fixed inset-0 z-50
+            flex items-center justify-center
+            bg-black/55 p-3
+            backdrop-blur-sm
+          "
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="purchase-dialog-title"
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                closeDialog();
+              }
+            }}
+            className="
+              flex w-full max-w-lg
+              max-h-[90dvh] flex-col
+              overflow-hidden rounded-2xl
+              bg-white shadow-2xl
+              dark:bg-neutral-900
+            "
+          >
+
+            {/* DIALOG HEADER */}
+
+            <header
+              className="
+                flex items-center
+                justify-between gap-3
+                border-b border-neutral-200
+                p-4 dark:border-white/10
+              "
+            >
+              <div className="flex items-center gap-3">
+
+                <ProductImage
+                  product={selectedProduct}
+                />
+
+                <div>
+                  <h2
+                    id="purchase-dialog-title"
+                    className="font-semibold"
+                  >
+                    {selectedProduct.name}
+                  </h2>
+
+                  <p
+                    className="
+                      mt-1 text-xs
+                      text-neutral-500
+                    "
+                  >
+                    Purchase Product
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={closeDialog}
+                aria-label="Close dialog"
+                className={button}
+              >
+                <X size={20} />
+              </button>
+            </header>
+
+            {/* DIALOG CONTENT */}
+
+            <div
+              className="
+                min-h-0 space-y-4
+                overflow-y-auto p-4
+              "
+            >
+
+              <ErrorBox message={dialogError} />
+
+              {/* CURRENT STOCK */}
+
+              <div
+                className="
+                  flex items-center
+                  justify-between
+                  rounded-xl bg-neutral-100
+                  p-3 dark:bg-white/5
+                "
+              >
+                <span className="text-xs text-neutral-500">
+                  လက်ရှိကုန်ပစ္စည်း လက်ကျန်
+                </span>
+
+                <span className="text-sm font-semibold">
+                  {Number.isFinite(selectedProduct.stock)
+                    ? selectedProduct.stock
+                    : "—"}{" "}
+                  {selectedProduct.unit}
+                </span>
+              </div>
+
+              {/* =================================
+                  QUANTITY INPUT
+              ================================= */}
+
+              <section className="space-y-2">
+
+                <h3 className="text-sm font-semibold">
+                  ဝယ်ယူ အရေအတွက်
+                </h3>
+
+                {isVissUnit(selectedProduct.unit) ? (
+                  <div className="grid grid-cols-2 gap-3">
+
+                    <label className="space-y-1">
+                      <span className="text-xs text-neutral-500">
+                        ပိဿာ
+                      </span>
+
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min="0"
+                        step="1"
+                        value={dialogViss}
+                        onChange={(event) => {
+                          setDialogViss(
+                            event.target.value
+                          );
+
+                          setDialogError("");
+                        }}
+                        className={`
+                          ${input}
+                          h-14 text-center
+                          text-xl font-semibold
+                          tabular-nums
+                        `}
+                      />
+                    </label>
+
+                    <label className="space-y-1">
+                      <span className="text-xs text-neutral-500">
+                        ကျပ်သား
+                      </span>
+
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min="0"
+                        max="99"
+                        step="1"
+                        value={dialogKyattha}
+                        onChange={(event) => {
+                          setDialogKyattha(
+                            event.target.value
+                          );
+
+                          setDialogError("");
+                        }}
+                        className={`
+                          ${input}
+                          h-14 text-center
+                          text-xl font-semibold
+                          tabular-nums
+                        `}
+                      />
+                    </label>
+                  </div>
+                ) : (
+                  <input
+                    type="number"
+                    inputMode="decimal"
+                    min={
+                      isDecimalUnit(selectedProduct.unit)
+                        ? "0.01"
+                        : "1"
+                    }
+                    step={
+                      isDecimalUnit(selectedProduct.unit)
+                        ? "0.01"
+                        : "1"
+                    }
+                    value={dialogQuantity}
+                    onChange={(event) => {
+                      setDialogQuantity(
+                        event.target.value
+                      );
+
+                      setDialogError("");
+                    }}
+                    className={`
+                      ${input}
+                      h-14 text-center
+                      text-xl font-semibold
+                      tabular-nums
+                    `}
+                  />
+                )}
+
+                <p
+                  className="
+                    text-right text-xs
+                    text-neutral-500
+                  "
+                >
+                  စုစုပေါင်း{" "}
+
+                  {getQuantity(dialogItem) ?? "—"}{" "}
+
+                  {selectedProduct.unit}
+                </p>
+              </section>
+
+              {/* =================================
+                  PRICE MODE
+              ================================= */}
+
+              <section className="space-y-3">
+                <h3 className="text-sm font-semibold">
+                  ဝယ်ဈေး သတ်မှတ်ရန်
+                </h3>
+
+                <div
+                  className="
+                    grid grid-cols-2 gap-1
+                    rounded-xl
+                    bg-neutral-100 p-1
+                    dark:bg-white/5
+                  "
+                >
+                  <button
+                    type="button"
+                    aria-pressed={dialogPriceMode === "unit"}
+                    onClick={() => {
+                      changePriceMode("unit");
+                    }}
+                    className={`
+                      min-h-12 rounded-lg
+                      px-2 text-xs font-semibold
+                      transition-colors
+                      ${
+                        dialogPriceMode === "unit"
+                          ? "bg-blue-600 text-white"
+                          : "text-neutral-500"
+                      }
+                    `}
+                  >
+                    တစ်ယူနစ် ဝယ်ဈေး
+                  </button>
+
+                  <button
+                    type="button"
+                    aria-pressed={dialogPriceMode === "total"}
+                    onClick={() => {
+                      changePriceMode("total");
+                    }}
+                    className={`
+                      min-h-12 rounded-lg
+                      px-2 text-xs font-semibold
+                      transition-colors
+                      ${
+                        dialogPriceMode === "total"
+                          ? "bg-blue-600 text-white"
+                          : "text-neutral-500"
+                      }
+                    `}
+                  >
+                    စုစုပေါင်း ဝယ်ဈေး
+                  </button>
+                </div>
+
+                {/* PRICE INPUT */}
+
+                <label className="block space-y-2">
+                  <span className="text-xs text-neutral-500">
+                    {dialogPriceMode === "unit"
+                      ? `တစ်ယူနစ် ဝယ်ဈေး (${selectedProduct.unit})`
+                      : "စုစုပေါင်း ဝယ်ယူငွေ"}
+                  </span>
+
+                  <div className="relative">
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      step="0.01"
+                      value={dialogPrice}
+                      placeholder="0"
+                      onChange={(event) => {
+                        setDialogPrice(
+                          event.target.value
+                        );
+
+                        setDialogError("");
+                      }}
+                      className={`
+                        ${input}
+                        h-16 pr-14
+                        text-right text-2xl
+                        font-bold tabular-nums
+                        appearance-none
+                        [&::-webkit-inner-spin-button]:appearance-none
+                        [&::-webkit-outer-spin-button]:appearance-none
+                      `}
+                    />
+
+                    <span
+                      className="
+                        pointer-events-none
+                        absolute right-3 top-1/2
+                        -translate-y-1/2
+                        text-sm text-neutral-500
+                      "
+                    >
+                      ကျပ်
+                    </span>
+                  </div>
+                </label>
+
+                {/* EXISTING PURCHASE COST */}
+
+                {typeof selectedProduct.unitCost === "number" &&
+                  Number.isFinite(selectedProduct.unitCost) &&
+                  selectedProduct.unitCost >= 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setDialogPriceMode("unit");
+
+                        setDialogPrice(
+                          selectedProduct.unitCost!.toFixed(2)
+                        );
+
+                        setDialogError("");
+                      }}
+                      className="
+                        text-xs font-medium
+                        text-blue-600
+                        dark:text-blue-400
+                      "
+                    >
+                      မူလအရင်းဈေး{" "}
+                      {money(selectedProduct.unitCost)}
+                      {" "}အသုံးပြုမည်
+                    </button>
+                  )}
+              </section>
+
+              {/* =================================
+                  CALCULATED RESULT
+              ================================= */}
+
+              <section
+                className="
+                  space-y-3 rounded-xl
+                  bg-blue-500/10 p-4
+                "
+              >
+
+                <div className="flex justify-between gap-2">
+                  <span className="text-xs text-neutral-500">
+                    ဝယ်ယူအရေအတွက်
+                  </span>
+
+                  <span className="text-sm font-medium">
+                    {dialogResult?.quantity ?? "—"}{" "}
+                    {selectedProduct.unit}
+                  </span>
+                </div>
+
+                <div className="flex justify-between gap-2">
+                  <span className="text-xs text-neutral-500">
+                    တစ်ယူနစ် ဝယ်ဈေး
+                  </span>
+
+                  <span className="text-sm font-medium tabular-nums">
+                    {dialogResult
+                      ? money(dialogResult.unitCost)
+                      : "—"}
+                  </span>
+                </div>
+
+                <div
+                  className="
+                    border-t border-blue-500/15
+                    pt-3
+                  "
+                >
+                  <p className="text-xs text-neutral-500">
+                    စုစုပေါင်း ဝယ်ယူငွေ
+                  </p>
+
+                  <p
+                    className="
+                      mt-2 text-2xl font-bold
+                      tabular-nums text-blue-600
+                      dark:text-blue-400
+                    "
+                  >
+                    {dialogResult
+                      ? money(dialogResult.amount)
+                      : "—"}
+                  </p>
+                </div>
+              </section>
+
+              {dialogResult &&
+                getBackendUnitCost(dialogItem) === null && (
+                  <ErrorBox
+                    message="လက်ရှိ Backend ဝယ်ဈေးတွက်ချက်မှုဖြင့် ဒီစုစုပေါင်းငွေကို အတိအကျ သိမ်းဆည်း၍ မရသေးပါ။"
+                  />
+                )}
+            </div>
+
+            {/* =================================
+                DIALOG FOOTER
+            ================================= */}
+
+            <footer
+              className="
+                grid shrink-0
+                grid-cols-2 gap-3
+                border-t border-neutral-200
+                p-4 dark:border-white/10
+              "
+            >
+              <button
+                type="button"
+                onClick={closeDialog}
+                className={button}
+              >
+                ပယ်ဖျက်မည်
+              </button>
+
+              <button
+                type="button"
+                disabled={
+                  locked ||
+                  !dialogResult ||
+                  getBackendUnitCost(dialogItem) === null
+                }
+                onClick={confirmProduct}
+                className={primary}
+              >
+                {editingLineId !== null ? (
+                  <CheckCircle2 size={18} />
+                ) : (
+                  <Plus size={18} />
+                )}
+
+                {editingLineId !== null
+                  ? "ပြင်ဆင်မည်"
+                  : "စာရင်းထည့်မည်"}
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
+    </main>
+  );
+}

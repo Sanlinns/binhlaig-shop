@@ -57,11 +57,11 @@ export const dashboardNavItems = [
   },
 
   {
-    title: "ကုန်ပစ္စည်း",
+    title: "ဝယ်စရင်းများ",
     icon: (
       <IconPackage className="h-full w-full" />
     ),
-    href: "/dashboard/products",
+    href: "/dashboard/purchases",
   },
 
   
