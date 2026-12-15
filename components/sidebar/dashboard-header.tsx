@@ -1,6 +1,7 @@
 "use client";
 
 import { Moon, Sun } from "lucide-react";
+import LogoutButton from "@/components/auth/LogoutButton";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
 import {
@@ -39,6 +40,7 @@ export default function DashboardHeader() {
           ])}
         </BreadcrumbList>
       </Breadcrumb>
+      <LogoutButton />
       <button
         type="button"
         aria-label="အလင်း / အမှောင် ပြောင်းရန်"

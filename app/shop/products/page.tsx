@@ -1,7 +1,5 @@
+import { requireSession } from "@/lib/session";
 import { Suspense } from "react";
-import { cookies, headers } from "next/headers";
-import { readSpringAccess, springAccessCookie } from "../../../lib/spring-access";
-import { getShopAuth } from "../../../lib/auth";
 import { redirect } from "next/navigation";
 
 type Product = {
@@ -74,13 +72,7 @@ function ProductsLoading() {
 async function ProductsContent({
   searchParams,
 }: ProductsPageProps) {
-  const requestHeaders = await headers();
-  const auth = getShopAuth();
-  const session = await auth.api.getSession({ headers: requestHeaders });
-  if (!session) redirect("/sign-in");
-  const value = (await cookies()).get(springAccessCookie)?.value;
-  const token = value && readSpringAccess(value, session.session.id);
-  if (!token) redirect("/sign-in");
+  const { token } = await requireSession();
 
   const params = await searchParams;
   const query = typeof params.q === "string" ? params.q.trim().slice(0, 120) : "";

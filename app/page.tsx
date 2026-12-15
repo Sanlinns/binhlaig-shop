@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { headers } from "next/headers";
 import { connection } from "next/server";
 
 import {
@@ -25,7 +24,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 
-import { getShopAuth } from "@/lib/auth";
+import { getSession } from "@/lib/session";
 
 export const metadata: Metadata = {
   title: "Binhlaig Shop | Shop Management System",
@@ -91,9 +90,7 @@ async function HomeAction({
   let signedIn = false;
 
   try {
-    const session = await getShopAuth().api.getSession({
-      headers: await headers(),
-    });
+    const session = await getSession();
 
     signedIn = Boolean(session);
   } catch {

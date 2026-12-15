@@ -1,8 +1,7 @@
 import "server-only";
 
-import { cookies, headers } from "next/headers";
-import { getShopAuth } from "@/lib/auth";
-import { readSpringAccess, springAccessCookie } from "@/lib/spring-access";
+import { getSession } from "@/lib/session";
+import { AuthError } from "@/lib/auth";
 import type { POSProduct, QuantityPolicy } from "./types";
 import { isPyiUnit, validCupConversion, toQuantityMinor } from "./sale-weight";
 
@@ -52,18 +51,15 @@ export class POSApiError extends Error {
 
 /* SESSION VALIDATION */
 export async function getPOSSession() {
-  const session = await getShopAuth().api.getSession({
-    headers: await headers(),
-  });
-  if (!session) {
-    throw new POSApiError("အကောင့် ပြန်ဝင်ပေးပါ။", 401, "SESSION_REQUIRED");
+  let session;
+  try {
+    session = await getSession();
+  } catch (error) {
+    if (error instanceof AuthError) throw new POSApiError(error.message, error.status, error.code);
+    throw error;
   }
-  const value = (await cookies()).get(springAccessCookie)?.value;
-  const token = value && readSpringAccess(value, session.session.id);
-  if (!token) {
-    throw new POSApiError("Session သက်တမ်းကုန်ဆုံးပါပြီ။", 401, "SESSION_EXPIRED");
-  }
-  return { token, user: session.user };
+  if (!session) throw new POSApiError("Session သက်တမ်းကုန်ဆုံးပါပြီ။ အကောင့်ပြန်ဝင်ပေးပါ။", 401, "SESSION_REQUIRED");
+  return { token: session.token, user: session.user };
 }
 
 export function getSpringBase() {

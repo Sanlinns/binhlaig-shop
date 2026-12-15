@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState, type FormEvent } from "react";
+import { Suspense, useRef, useState, type FormEvent } from "react";
+import SessionNotice from "@/components/auth/SessionNotice";
 
 const connectionError = "ချိတ်ဆက်၍ မရပါ။ ခဏနေ ပြန်ကြိုးစားပါ။";
 
@@ -71,6 +72,7 @@ function SignInForm() {
           </button>
         </div>
       </div>
+      <Suspense fallback={null}><SessionNotice /></Suspense>
       {error && <p role="alert" className="binhlaig-sign-in-error">{error}</p>}
       <button type="submit" className="binhlaig-sign-in-submit" disabled={pending}>
         {pending ? "ဝင်နေပါသည်…" : "ဝင်မည်"}

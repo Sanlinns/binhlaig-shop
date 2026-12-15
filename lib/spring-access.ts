@@ -1,152 +1,19 @@
-import {
-  createHmac,
-  timingSafeEqual,
-} from "node:crypto";
+import "server-only";
+import { AuthError, authRequest } from "./auth";
 
-/* =========================================================
-   MINI SHOP CONFIGURATION
-========================================================= */
+export type SpringProfile = { id: number; shopId: number; username: string; role: string; businessType: string; active: boolean };
 
-const BUSINESS_TYPE = "MINI_SHOP";
-
-const SIGNATURE_VERSION = "v2";
-
-/* =========================================================
-   SPRING ACCESS COOKIE
-========================================================= */
-
-export const springAccessCookie =
-  "binhlaig_shop_spring";
-
-/* =========================================================
-   AUTH SECRET
-========================================================= */
-
-function getAuthSecret(): string {
-  const secret = process.env.BETTER_AUTH_SECRET;
-
-  if (!secret || !secret.trim()) {
-    throw new Error(
-      "BETTER_AUTH_SECRET is not configured."
-    );
-  }
-
-  return secret;
-}
-
-/* =========================================================
-   GENERATE TOKEN SIGNATURE
-========================================================= */
-
-function signature(
-  token: string,
-  sessionId: string
-): string {
-  return createHmac("sha256", getAuthSecret())
-    .update(
-      JSON.stringify([
-        SIGNATURE_VERSION,
-        BUSINESS_TYPE,
-        sessionId,
-        token,
-      ])
-    )
-    .digest("base64url");
-}
-
-/* =========================================================
-   SEAL SPRING ACCESS TOKEN
-========================================================= */
-
-export function sealSpringAccess(
-  token: string,
-  sessionId: string
-): string {
-  if (!token || !sessionId) {
-    throw new Error(
-      "Spring access token or session ID is missing."
-    );
-  }
-
-  const seal = signature(token, sessionId);
-
-  return `${token}~${seal}`;
-}
-
-/* =========================================================
-   READ AND VERIFY SPRING ACCESS TOKEN
-========================================================= */
-
-export function readSpringAccess(
-  value: string,
-  sessionId: string
-): string | null {
-  /* -------------------------------------------------------
-     INPUT VALIDATION
-  ------------------------------------------------------- */
-
-  if (
-    typeof value !== "string" ||
-    !value ||
-    typeof sessionId !== "string" ||
-    !sessionId
-  ) {
-    return null;
-  }
-
-  /* -------------------------------------------------------
-     EXTRACT TOKEN AND SIGNATURE
-  ------------------------------------------------------- */
-
-  const [token, seal, extra] = value.split("~");
-
-  if (!token || !seal || extra !== undefined) {
-    return null;
-  }
-
-  /* -------------------------------------------------------
-     SIGNATURE FORMAT VALIDATION
-  ------------------------------------------------------- */
-
-  if (!/^[A-Za-z0-9_-]{43}$/.test(seal)) {
-    return null;
-  }
-
-  /* -------------------------------------------------------
-     GENERATE EXPECTED SIGNATURE
-  ------------------------------------------------------- */
-
-  const expectedSignature = signature(
-    token,
-    sessionId
+export async function validateSpringAccess(token: string, expectedShopId: number): Promise<SpringProfile> {
+  const response = await authRequest("/api/me/profile", { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });
+  if (!response.ok) throw new AuthError(
+    response.status === 401 ? "Session သက်တမ်းကုန်ဆုံးပါပြီ။ အကောင့်ပြန်ဝင်ပေးပါ။" : "ဆိုင်အကောင့်ကို အတည်ပြု၍ မရပါ။",
+    [401, 403, 429, 503, 504].includes(response.status) ? response.status : 502, "PROFILE_REJECTED",
   );
-
-  const actual = Buffer.from(seal, "utf8");
-
-  const expected = Buffer.from(
-    expectedSignature,
-    "utf8"
-  );
-
-  /* -------------------------------------------------------
-     SIGNATURE LENGTH VALIDATION
-  ------------------------------------------------------- */
-
-  if (actual.length !== expected.length) {
-    return null;
+  const p = await response.json().catch(() => null);
+  if (p?.businessType !== "MINI_SHOP") throw new AuthError("Mini Shop အကောင့်ဖြင့်သာ ဝင်ရောက်နိုင်ပါသည်။", 403, "BUSINESS_TYPE_NOT_ALLOWED");
+  if (!Number.isSafeInteger(p.id) || p.id <= 0 || p.shopId !== expectedShopId || p.active === false ||
+      typeof p.username !== "string" || !p.username.trim() || typeof p.role !== "string" || !p.role) {
+    throw new AuthError("ဆိုင်အကောင့် အချက်အလက် မမှန်ပါ။", 502, "INVALID_PROFILE");
   }
-
-  /* -------------------------------------------------------
-     SECURE SIGNATURE COMPARISON
-  ------------------------------------------------------- */
-
-  if (!timingSafeEqual(actual, expected)) {
-    return null;
-  }
-
-  /* -------------------------------------------------------
-     RETURN VERIFIED TOKEN
-  ------------------------------------------------------- */
-
-  return token;
+  return p;
 }

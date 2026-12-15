@@ -1,41 +1,11 @@
+import { requireSession } from "@/lib/session";
 import { Suspense } from "react";
-import { cookies, headers } from "next/headers";
-import { redirect } from "next/navigation";
 
-import { getShopAuth } from "@/lib/auth";
-import {
-  readSpringAccess,
-  springAccessCookie,
-} from "@/lib/spring-access";
 
 import CreateProductForm from "@/components/products/CreateProductForm";
 
 async function CreateProductContent() {
-  const requestHeaders = await headers();
-
-  const session = await getShopAuth().api.getSession({
-    headers: requestHeaders,
-  });
-
-  if (!session) {
-    redirect("/sign-in");
-  }
-
-  const cookieStore = await cookies();
-
-  const value =
-    cookieStore.get(springAccessCookie)?.value;
-
-  const token =
-    value &&
-    readSpringAccess(
-      value,
-      session.session.id
-    );
-
-  if (!token) {
-    redirect("/sign-in");
-  }
+  await requireSession();
 
   return <CreateProductForm />;
 }

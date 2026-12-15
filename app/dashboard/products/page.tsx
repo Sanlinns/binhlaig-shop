@@ -1,7 +1,7 @@
+import { requireSession } from "@/lib/session";
 
 import { Suspense } from "react";
 import Link from "next/link";
-import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import {
   Plus,
@@ -9,12 +9,7 @@ import {
   CheckCircle2,
 } from "lucide-react";
 
-import { getShopAuth } from "@/lib/auth";
 
-import {
-  readSpringAccess,
-  springAccessCookie,
-} from "@/lib/spring-access";
 
 import ProductsTable, {
   type ProductRow,
@@ -134,31 +129,7 @@ async function loadShopProducts(
 async function ShopProductsContent({
   searchParams,
 }: Props) {
-  const requestHeaders = await headers();
-
-  const session = await getShopAuth().api.getSession({
-    headers: requestHeaders,
-  });
-
-  if (!session) {
-    redirect("/sign-in");
-  }
-
-  const cookieStore = await cookies();
-
-  const value =
-    cookieStore.get(springAccessCookie)?.value;
-
-  const token =
-    value &&
-    readSpringAccess(
-      value,
-      session.session.id
-    );
-
-  if (!token) {
-    redirect("/sign-in");
-  }
+  const { token } = await requireSession();
 
   const { imported, created } =
     await searchParams;
