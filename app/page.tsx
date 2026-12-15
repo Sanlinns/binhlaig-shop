@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { headers } from "next/headers";
+import { connection } from "next/server";
 
 import {
   ArrowUpRight,
@@ -85,6 +86,8 @@ function ActionLink({
 async function HomeAction({
   variant = "hero",
 }: HomeActionProps) {
+  await connection();
+
   let signedIn = false;
 
   try {

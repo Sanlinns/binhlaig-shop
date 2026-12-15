@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 
 import { loadDashboardOverview } from "@/lib/dashboard/server";
 import { POSApiError } from "@/lib/pos/server";
@@ -8,6 +8,8 @@ const noStoreHeaders = {
 };
 
 export async function GET() {
+  await connection();
+
   try {
     const overview = await loadDashboardOverview();
 

@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 import { getPOSSession, springRequest, verifyPOSOrigin, POSApiError } from "@/lib/pos/server";
 
 type Context = { params: Promise<{ path?: string[] }> };
@@ -6,6 +6,8 @@ const headers = { "Cache-Control": "private, no-store" };
 const json = (data: unknown, status = 200) => NextResponse.json(data, { status, headers });
 
 async function handle(request: Request, context: Context) {
+  await connection();
+
   let submitted = false;
   try {
     const path = (await context.params).path ?? [];

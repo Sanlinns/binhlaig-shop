@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 
 import {
   loadInventory,
@@ -9,12 +9,14 @@ import {
 } from "@/lib/pos/server";
 
 export async function GET() {
+  await connection();
+
   try {
     const result = await loadInventory();
 
     return NextResponse.json(result, {
       headers: {
-        "Cache-Control": "no-store",
+        "Cache-Control": "private, no-store",
       },
     });
   } catch (error) {
@@ -27,7 +29,7 @@ export async function GET() {
         {
           status: error.status,
           headers: {
-            "Cache-Control": "no-store",
+            "Cache-Control": "private, no-store",
           },
         }
       );
@@ -43,7 +45,7 @@ export async function GET() {
         message:
           "ကုန်ပစ္စည်းလက်ကျန်စာရင်း ရယူ၍မရပါ။",
       },
-      { status: 500 }
+      { status: 500, headers: { "Cache-Control": "private, no-store" } }
     );
   }
 }

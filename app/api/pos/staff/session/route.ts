@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 
 import {
   getPOSStaffSession,
@@ -18,7 +18,7 @@ import {
 ======================================== */
 
 const responseHeaders = {
-  "Cache-Control": "no-store, max-age=0",
+  "Cache-Control": "private, no-store, max-age=0",
   Pragma: "no-cache",
 };
 
@@ -29,6 +29,8 @@ const responseHeaders = {
 ======================================== */
 
 export async function GET() {
+  await connection();
+
   try {
     /* ====================================
        READ CURRENT STAFF SESSION

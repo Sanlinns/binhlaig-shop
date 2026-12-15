@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { cookies, headers } from "next/headers";
 import { readSpringAccess, springAccessCookie } from "../../../lib/spring-access";
 import { getShopAuth } from "../../../lib/auth";
@@ -47,11 +48,32 @@ async function loadProducts(token: string, query: string, barcode: string) {
   return { products: rows as Product[] };
 }
 
-export default async function ProductsPage({
-  searchParams,
-}: {
+type ProductsPageProps = {
   searchParams: Promise<{ q?: string | string[]; barcode?: string | string[] }>;
-}) {
+};
+
+export default function ProductsPage(props: ProductsPageProps) {
+  return (
+    <Suspense fallback={<ProductsLoading />}>
+      <ProductsContent {...props} />
+    </Suspense>
+  );
+}
+
+function ProductsLoading() {
+  return (
+    <main className="mx-auto my-10 w-[94%] max-w-[68rem]" role="status" aria-busy="true">
+      <h1 className="mb-4 text-2xl">ပစ္စည်းစာရင်း</h1>
+      <div className="h-11 animate-pulse rounded-lg bg-neutral-500/10" />
+      <div className="mt-5 h-48 animate-pulse rounded-xl bg-neutral-500/10" />
+      <p className="mt-4 text-sm text-neutral-500">ပစ္စည်းစာရင်း ဖတ်နေပါသည်…</p>
+    </main>
+  );
+}
+
+async function ProductsContent({
+  searchParams,
+}: ProductsPageProps) {
   const requestHeaders = await headers();
   const auth = getShopAuth();
   const session = await auth.api.getSession({ headers: requestHeaders });

@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 import { getPOSSession, springRequest, verifyPOSOrigin, POSApiError } from "@/lib/pos/server";
 import { validateProductUnit } from "@/lib/product-units";
 
@@ -8,6 +8,8 @@ const validId = (s: string) => /^[1-9]\d*$/.test(s) && Number.isSafeInteger(Numb
 const bad = (message: string, status = 400) => json({ ok: false, message, code: "INVALID_MASTER_REQUEST" }, status);
 const MAX_IMAGE = 3 * 1024 * 1024;
 async function handle(request: Request, context: Context) {
+  await connection();
+
   let submitted = false;
   try {
     const path = (await context.params).path ?? [];

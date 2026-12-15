@@ -1,6 +1,9 @@
+import { connection } from "next/server";
 import { getShopAuth } from "../../../../lib/auth";
 
-function handler(request: Request) {
+async function handler(request: Request) {
+  await connection();
+
   return getShopAuth().handler(request);
 }
 

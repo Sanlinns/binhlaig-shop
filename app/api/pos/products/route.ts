@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 
 import {
   getPOSSession,
@@ -7,6 +7,8 @@ import {
 } from "@/lib/pos/server";
 
 export async function GET() {
+  await connection();
+
   try {
     const { token } = await getPOSSession();
 
@@ -17,7 +19,7 @@ export async function GET() {
       { products },
       {
         headers: {
-          "Cache-Control": "no-store",
+          "Cache-Control": "private, no-store",
         },
       }
     );
@@ -25,7 +27,7 @@ export async function GET() {
     if (error instanceof POSApiError) {
       return NextResponse.json(
         { message: error.message },
-        { status: error.status }
+        { status: error.status, headers: { "Cache-Control": "private, no-store" } }
       );
     }
 
@@ -35,7 +37,7 @@ export async function GET() {
       {
         message: "ကုန်ပစ္စည်းစာရင်း ရယူ၍မရပါ။",
       },
-      { status: 500 }
+      { status: 500, headers: { "Cache-Control": "private, no-store" } }
     );
   }
 }

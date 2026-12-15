@@ -1,9 +1,11 @@
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 
 import { loadSales } from "@/lib/sales/server";
 import { POSApiError } from "@/lib/pos/server";
 
 export async function GET() {
+  await connection();
+
   try {
     const data = await loadSales();
 

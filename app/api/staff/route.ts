@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 
 import {
   loadStaff,
@@ -44,6 +44,8 @@ function errorResponse(error: unknown) {
 ======================================== */
 
 export async function GET() {
+  await connection();
+
   try {
     const staff = await loadStaff();
 

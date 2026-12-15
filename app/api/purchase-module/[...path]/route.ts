@@ -1,5 +1,5 @@
 
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 
 import {
   POSApiError,
@@ -1894,6 +1894,8 @@ async function handle(
   request: Request,
   context: Context
 ) {
+  await connection();
+
   const startedAt = Date.now();
 
   const method =

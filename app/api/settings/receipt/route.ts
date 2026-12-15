@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+import { connection, NextResponse } from "next/server";
 
 import {
   loadReceiptSettings,
@@ -23,6 +23,7 @@ function handleError(error: unknown) {
       },
       {
         status: error.status,
+        headers: { "Cache-Control": "private, no-store" },
       }
     );
   }
@@ -36,6 +37,7 @@ function handleError(error: unknown) {
     },
     {
       status: 500,
+      headers: { "Cache-Control": "private, no-store" },
     }
   );
 }
@@ -132,12 +134,14 @@ function validateInput(
 ========================================= */
 
 export async function GET() {
+  await connection();
+
   try {
     const settings = await loadReceiptSettings();
 
     return NextResponse.json(settings, {
       headers: {
-        "Cache-Control": "no-store",
+        "Cache-Control": "private, no-store",
       },
     });
 
@@ -176,7 +180,7 @@ export async function PUT(request: Request) {
 
     return NextResponse.json(settings, {
       headers: {
-        "Cache-Control": "no-store",
+        "Cache-Control": "private, no-store",
       },
     });
 
