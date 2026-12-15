@@ -79,7 +79,7 @@ export function Heading({
       <div className="flex items-center gap-3">
 
         <Image
-          src="/bg_darkmode.webp"
+          src="/bg_darkmode.png"
           alt="Binhlaig"
           width={44}
           height={44}

@@ -1,4 +1,3 @@
-
 "use client";
 
 import {
@@ -39,7 +38,55 @@ import {
   validateProductUnit,
 } from "@/lib/product-units";
 
+import { api } from "@/lib/purchases/client";
+import type { Product } from "@/lib/purchases/types";
+
+type CreateProductFormProps =
+  | { mode?: "standalone" }
+  | { mode: "purchase"; onCreated: (product: Product) => void; onCancel: () => void };
+
+class ProductCreateError extends Error {
+  constructor(message: string, public uncertain: boolean) { super(message); }
+}
+
+// Read the same catalog used by the Purchase page; never invent a product ID.
+async function findPurchaseProduct(form: ProductForm, confirmedId?: number): Promise<Product | null> {
+  const response = await api<unknown>("products");
+  const rows = Array.isArray(response) ? response :
+    response && typeof response === "object" && "products" in response
+      ? response.products : null;
+  if (!Array.isArray(rows)) throw new Error("Product API Response မမှန်ပါ။");
+  const matches = rows.filter(p => p && typeof p.sku === "string" &&
+    p.sku.trim().toLowerCase() === form.sku.trim().toLowerCase());
+  if (matches.length !== 1) return null;
+  const p = matches[0];
+  if (!Number.isSafeInteger(p.id) || p.id <= 0 ||
+      typeof p.name !== "string" || p.name.trim() !== form.product_name.trim() ||
+      typeof p.unit !== "string" || !p.unit.trim() ||
+      typeof p.stock !== "number" || !Number.isFinite(p.stock) || p.stock !== 0 ||
+      typeof p.price !== "number" || p.price !== Number(form.product_price) ||
+      p.category !== form.category ||
+      String(p.barcode ?? "").trim() !== form.barcode.trim()) return null;
+  if (confirmedId !== undefined && p.id !== confirmedId) return null;
+  if (form.master && confirmedId === undefined && p.productMasterId !== form.master.id) return null;
+  // Use the server's canonical unit; it may normalize Myanmar unit aliases.
+  return { ...p, barcode: p.barcode ?? "" } as Product;
+}
+
+type ProductMaster = {
+  id: number;
+  productName: string;
+  unit: string;
+  categoryId: number;
+  categoryCode: string;
+  categoryName: string;
+  productType: "FOOD" | "DRINK" | "SNACK" | "OTHER";
+  imagePath?: string | null;
+  active: boolean;
+};
+
 type ProductForm = {
+  master?: ProductMaster;
   sku: string;
   product_name: string;
   product_price: string;
@@ -57,7 +104,7 @@ type BulkRow = ProductForm & {
   error?: string;
 };
 
-type FieldKey = keyof ProductForm;
+type FieldKey = keyof Omit<ProductForm, "master">;
 
 const INITIAL_FORM: ProductForm = {
   sku: "",
@@ -322,6 +369,7 @@ function CategorySelect({
         onChange(event.target.value)
       }
     >
+      {!CATEGORIES.some(item => item.value === value) && value && <option value={value}>{value}</option>}
       {CATEGORIES.map((item) => (
         <option
           key={item.value}
@@ -332,6 +380,99 @@ function CategorySelect({
       ))}
     </select>
   );
+}
+
+// Master image is preview-only. Never forward an image URL to the create API.
+function masterImageUrl(path?: string | null): string {
+  const value = path?.trim();
+  if (!value || value.includes("\\") || value.startsWith("//")) return "";
+  // Match ProductMasterDashboard: backend-provided image URLs are preview-only.
+  const base = process.env.NEXT_PUBLIC_API_BASE_URL || process.env.NEXT_PUBLIC_API_URL || "";
+  try {
+    const url = base ? new URL(value, base) : new URL(value);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return "";
+    return url.href;
+  } catch {
+    return value.startsWith("/") && !value.startsWith("//") ? value : "";
+  }
+}
+
+function isProductMaster(value: unknown): value is ProductMaster {
+  if (!value || typeof value !== "object") return false;
+  const m = value as ProductMaster;
+  return Number.isSafeInteger(m.id) && m.id > 0 &&
+    Number.isSafeInteger(m.categoryId) && m.categoryId > 0 &&
+    typeof m.productName === "string" && !!m.productName.trim() &&
+    typeof m.unit === "string" && !!validateProductUnit(m.unit) &&
+    typeof m.categoryCode === "string" && !!m.categoryCode.trim() &&
+    typeof m.categoryName === "string" &&
+    ["FOOD", "DRINK", "SNACK", "OTHER"].includes(m.productType) &&
+    (m.imagePath == null || typeof m.imagePath === "string") && m.active === true;
+}
+
+function applyMaster<T extends ProductForm>(form: T, master: ProductMaster | undefined): T {
+  if (!master) return { ...form, master: undefined };
+  return { ...form, master, product_name: master.productName, unit: master.unit, category: master.categoryCode };
+}
+
+function ProductMasterSelect({ selected, disabled, onSelect }: {
+  selected?: ProductMaster;
+  disabled?: boolean;
+  onSelect: (master: ProductMaster | undefined) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(0);
+  const [pages, setPages] = useState(0);
+  const [items, setItems] = useState<ProductMaster[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [reload, setReload] = useState(0);
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    setLoading(true);
+    setItems([]);
+    setError("");
+    const timer = window.setTimeout(async () => {
+      try {
+        const q = new URLSearchParams({ active: "true", page: String(page), size: "20", search: search.trim() });
+        const response = await fetch(`/api/product-masters?${q}`, { credentials: "same-origin", cache: "no-store", signal: controller.signal });
+        const data = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(typeof data?.message === "string" ? data.message : `Master API HTTP ${response.status}`);
+        if (!data || !Array.isArray(data.content) || !data.content.every(isProductMaster) || !Number.isSafeInteger(data.totalPages) || data.totalPages < 0) throw new Error("Product Master API response မမှန်ပါ။ Backend DTO ကို စစ်ပါ။");
+        if (controller.signal.aborted) return;
+        setItems(data.content);
+        setPages(data.totalPages);
+      } catch (err) {
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Master list ဖတ်၍ မရပါ။");
+      } finally { if (!controller.signal.aborted) setLoading(false); }
+    }, 250);
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [open, search, page, reload]);
+  return (
+    <div className="min-w-0 space-y-2">
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={disabled} aria-expanded={open} className={`${buttonClass} min-w-0 flex-1 justify-start`} onClick={() => setOpen(v => !v)}>
+          <Layers size={16} className="shrink-0 text-blue-600" />
+          <span className="truncate">{selected ? selected.productName : "Product Master ရွေးပါ"}</span>
+        </button>
+        {selected && <button type="button" disabled={disabled} className={buttonClass} onClick={() => { onSelect(undefined); setOpen(false); }}>Manual</button>}
+      </div>
+      {open && <div className="space-y-2 rounded-xl border border-blue-500/20 bg-blue-500/5 p-2">
+        <input aria-label="Search Product Master" value={search} disabled={disabled} maxLength={255} placeholder="Product Name / Category" className={inputClass} onChange={e => { setSearch(e.target.value); setPage(0); }} onKeyDown={e => { if (e.key === "Enter") e.preventDefault(); }} />
+        {loading ? <p role="status" className="flex gap-2 p-2 text-xs"><Loader2 size={16} className="animate-spin" /> Loading...</p> : error ? <div role="alert" className="space-y-2 text-xs text-red-600 dark:text-red-300"><p>{error}</p><button type="button" disabled={disabled} className={buttonClass} onClick={() => setReload(v => v + 1)}>Retry</button></div> : <div className="max-h-52 space-y-1 overflow-y-auto overscroll-contain">{items.map(m => <button key={m.id} type="button" disabled={disabled} className="flex w-full min-w-0 items-center gap-2 rounded-lg bg-white p-2 text-left hover:bg-blue-100 dark:bg-neutral-900 dark:hover:bg-blue-950" onClick={() => { onSelect(m); setOpen(false); }}><MasterThumbnail master={m}/><span className="min-w-0 flex-1"><span className="block break-words text-sm font-medium">{m.productName}</span><span className="block text-xs text-neutral-500">{m.unit} · {m.categoryName}</span></span>{selected?.id === m.id && <CheckCircle2 size={17} className="text-blue-600"/>}</button>)}{items.length === 0 && <p className="p-2 text-xs text-neutral-500">Product Master မတွေ့ပါ။</p>}</div>}
+        <div className="flex items-center justify-between gap-2 text-xs"><button type="button" disabled={disabled || loading || page === 0} className={buttonClass} onClick={() => setPage(p => p - 1)}>Prev</button><span>{page + 1} / {Math.max(1, pages)}</span><button type="button" disabled={disabled || loading || page + 1 >= pages} className={buttonClass} onClick={() => setPage(p => p + 1)}>Next</button></div>
+        <Link href="/dashboard/products/masters" target="_blank" rel="noopener noreferrer" className="block text-xs font-medium text-blue-600 dark:text-blue-400">Manage Product Masters ↗</Link>
+      </div>}
+    </div>
+  );
+}
+
+function MasterThumbnail({ master }: { master: ProductMaster }) {
+  const url = masterImageUrl(master.imagePath);
+  const [failed, setFailed] = useState("");
+  return <div className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-lg bg-blue-500/10">{url && failed !== url ? <img src={url} alt={master.productName} className="h-full w-full object-contain" onError={() => setFailed(url)} /> : <Package size={20} className="text-blue-500/60"/>}</div>;
 }
 
 // Barcode preview
@@ -510,6 +651,10 @@ async function createProduct(
     product.product_discount.trim() || "0"
   );
 
+  if (product.master) {
+    body.set("productMasterId", String(product.master.id));
+    body.set("product_type", product.master.productType);
+  }
   if (image) {
     body.set("image", image);
   }
@@ -524,9 +669,9 @@ async function createProduct(
     .catch(() => null);
 
   if (!response.ok) {
-    throw new Error(
-      data?.message ||
-        `API Error: ${response.status}`
+    throw new ProductCreateError(
+      data?.message || `API Error: ${response.status}`,
+      ![400, 401, 403, 404, 405, 409, 413, 415, 422].includes(response.status)
     );
   }
 
@@ -536,10 +681,48 @@ async function createProduct(
     );
   }
 
+  if (product.master && (!data.product || data.product.productMasterId !== product.master.id)) {
+    throw new ProductCreateError("Master ချိတ်ဆက်မှုကို အတည်မပြုနိုင်ပါ။ Product List မှ SKU စစ်ပြီးမှ ဆက်လုပ်ပါ။ ထပ်မသိမ်းပါနှင့်။", true);
+  }
   return data;
 }
 
-export default function CreateProductForm() {
+export default function CreateProductForm(props: CreateProductFormProps = {}) {
+  const purchaseMode = props.mode === "purchase";
+  const [pendingProduct, setPendingProduct] = useState<ProductForm | null>(null);
+  const [checking, setChecking] = useState(false);
+  const pendingRef = useRef<ProductForm | null>(null);
+
+  useEffect(() => {
+    if (!pendingProduct && !checking) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [pendingProduct, checking]);
+
+  async function checkCreatedProduct() {
+    const pending = pendingRef.current;
+    if (!pending || savingRef.current) return;
+    savingRef.current = true;
+    setChecking(true);
+    setError("");
+    try {
+      const product = await findPurchaseProduct(pending);
+      if (!product) throw new Error("Product ကို အတည်မပြုနိုင်သေးပါ။ SKU ဖြင့် Product List မှာ စစ်ဆေးပါ။ ထပ်မသိမ်းပါနှင့်။");
+      pendingRef.current = null;
+      setPendingProduct(null);
+      if (props.mode === "purchase") props.onCreated(product);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Product စစ်ဆေး၍ မရပါ။");
+    } finally {
+      savingRef.current = false;
+      setChecking(false);
+    }
+  }
+
   const router = useRouter();
 
   const [mode, setMode] = useState<
@@ -556,6 +739,19 @@ export default function CreateProductForm() {
     useState<File | null>(null);
 
   const [preview, setPreview] = useState("");
+  const [failedMasterImage, setFailedMasterImage] = useState("");
+  const inheritedImage = masterImageUrl(form.master?.imagePath);
+  const displayPreview = preview || (inheritedImage !== failedMasterImage ? inheritedImage : "");
+  const masterImageFailed = Boolean(!image && form.master?.imagePath && (!inheritedImage || failedMasterImage === inheritedImage));
+
+  function chooseMaster(master: ProductMaster | undefined) {
+    if (savingRef.current || pendingRef.current || imageBusy) return;
+    setForm(current => applyMaster(current, master));
+    setImage(null);
+    setPreview("");
+    setFailedMasterImage("");
+    setError("");
+  }
 
   const [busy, setBusy] = useState(false);
   const [imageBusy, setImageBusy] = useState(false);
@@ -590,7 +786,7 @@ export default function CreateProductForm() {
     field: FieldKey,
     value: string
   ) {
-    setForm((current) => ({
+    setForm((current) => current.master && ["product_name", "unit", "category"].includes(field) ? current : ({
       ...current,
       [field]: value,
     }));
@@ -634,7 +830,7 @@ export default function CreateProductForm() {
   ) {
     event.preventDefault();
 
-    if (savingRef.current || imageBusy) return;
+    if (savingRef.current || imageBusy || pendingRef.current) return;
 
     const validation = validateForm(form);
 
@@ -649,13 +845,42 @@ export default function CreateProductForm() {
     setSuccess("");
 
     try {
-      await createProduct(form, image);
-
-      router.push(
-        "/dashboard/products?created=1"
-      );
-
-      router.refresh();
+      if (props.mode === "purchase") {
+        const payload = { ...form, product_quantity_amount: "0" };
+        // Check the existing catalog before attempting creation. The server
+        // must still enforce shop-scoped SKU uniqueness atomically.
+        const catalog = await api<unknown>("products");
+        if (!Array.isArray(catalog)) {
+          throw new Error("Product API Response မမှန်ပါ။");
+        }
+        if (catalog.some((item) => item && typeof item.sku === "string" &&
+          item.sku.trim().toLowerCase() === payload.sku.trim().toLowerCase())) {
+          throw new Error("ဒီ SKU ကို အသုံးပြုပြီးဖြစ်ပါသည်။ မူလပစ္စည်းကို ရွေးချယ်ပါ။");
+        }
+        // Keep the original API, original multipart fields and image upload.
+        pendingRef.current = payload;
+        setPendingProduct(payload);
+        let confirmedId: number | undefined;
+        try {
+          const created = await createProduct(payload, image);
+          confirmedId = Number.isSafeInteger(created?.product?.id) ? created.product.id : undefined;
+        } catch (err) {
+          if (err instanceof ProductCreateError && !err.uncertain) {
+            pendingRef.current = null;
+            setPendingProduct(null);
+          }
+          throw err;
+        }
+        const product = await findPurchaseProduct(payload, confirmedId);
+        if (!product) throw new Error("Product သိမ်းပြီးဖြစ်နိုင်ပါသည်။ စာရင်းမှ SKU ကို ပြန်စစ်ပါ။ ထပ်မသိမ်းပါနှင့်။");
+        pendingRef.current = null;
+        setPendingProduct(null);
+        props.onCreated(product);
+      } else {
+        await createProduct(form, image);
+        router.push("/dashboard/products?created=1");
+        router.refresh();
+      }
 
     } catch (error) {
       setError(
@@ -678,7 +903,7 @@ export default function CreateProductForm() {
     setRows((current) =>
       current.map((row) =>
         row.id === id &&
-        row.status !== "success"
+        row.status !== "success" && !(row.master && ["product_name", "unit", "category"].includes(field))
           ? {
               ...row,
               [field]: value,
@@ -688,6 +913,11 @@ export default function CreateProductForm() {
           : row
       )
     );
+  }
+
+  function chooseRowMaster(id: string, master: ProductMaster | undefined) {
+    if (savingRef.current) return;
+    setRows(current => current.map(row => row.id === id && row.status !== "success" ? { ...applyMaster(row, master), status: "idle", error: undefined } : row));
   }
 
   function removeRow(id: string) {
@@ -822,8 +1052,9 @@ export default function CreateProductForm() {
   const pendingRows = rows.length - savedRows;
 
   return (
-    <main className="w-full min-w-0 space-y-4 p-4 text-neutral-950 sm:p-6 lg:px-8 dark:text-neutral-50">
+    <div style={purchaseMode ? { display: "flex", flexDirection: "column", flex: "1 1 0%", minHeight: 0, overflow: "hidden" } : undefined} className={`w-full min-w-0 text-neutral-950 dark:text-neutral-50 ${purchaseMode ? "flex min-h-0 flex-1 flex-col gap-2 overflow-hidden [&_input]:text-base [&_select]:text-base [&_textarea]:text-base" : "space-y-4 p-4 sm:p-6 lg:px-8"}`}>
 
+      {!purchaseMode && <>
       {/* Page header */}
       <section className={panel}>
         <div className="flex flex-wrap items-center gap-3">
@@ -886,11 +1117,13 @@ export default function CreateProductForm() {
         </button>
       </div>
 
+      </>}
+
       {/* Error message */}
-      {error && (
+      {!purchaseMode && error && (
         <div
           role="alert"
-          className="flex items-start gap-3 rounded-xl bg-red-500/10 p-4 text-sm text-red-600 dark:text-red-300"
+          className={`flex items-start gap-3 rounded-xl bg-red-500/10 p-3 text-sm text-red-600 dark:text-red-300 ${purchaseMode ? "mx-3 max-h-[20dvh] shrink-0 overflow-y-auto" : ""}`}
         >
           <AlertCircle className="size-5 shrink-0" />
 
@@ -913,16 +1146,45 @@ export default function CreateProductForm() {
       {mode === "single" ? (
         <form
           onSubmit={submit}
-          className="space-y-4"
+          style={purchaseMode ? { display: "grid", gridTemplateRows: "minmax(0, 1fr) auto", flex: "1 1 0%", minHeight: 0, overflow: "hidden" } : undefined}
+          className={purchaseMode ? "flex min-h-0 flex-1 flex-col overflow-hidden" : "space-y-4"}
         >
-          <fieldset
-            disabled={busy || imageBusy}
-            className="min-w-0 space-y-4"
+          {/* Scroll a normal block, not the browser's special fieldset box. */}
+          <div
+            style={purchaseMode ? { minHeight: 0, minWidth: 0, overflowY: "auto", overflowX: "hidden", overscrollBehavior: "contain" } : undefined}
+            className={purchaseMode ? "p-3" : undefined}
           >
-            <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_350px]">
+          {purchaseMode && <div className="space-y-2">
+      {purchaseMode && pendingProduct && (
+        <div role="alert" className="mx-3 mt-2 max-h-[24dvh] shrink-0 space-y-2 overflow-y-auto rounded-xl bg-amber-500/10 p-3 text-sm">
+          <p>Product အခြေအနေ စစ်ဆေးရန် · SKU: {pendingProduct.sku}</p>
+          <p>Request အသစ် ထပ်မပို့ပါနှင့်။</p>
+          <button type="button" disabled={busy || checking} onClick={() => void checkCreatedProduct()} className={buttonClass}>
+            {checking ? "Checking..." : "Product အခြေအနေ စစ်ဆေးမည်"}
+          </button>
+        </div>
+      )}
+      {/* Error message */}
+      {error && (
+        <div
+          role="alert"
+          className={`flex items-start gap-3 rounded-xl bg-red-500/10 p-3 text-sm text-red-600 dark:text-red-300 ${purchaseMode ? "mx-3 max-h-[20dvh] shrink-0 overflow-y-auto" : ""}`}
+        >
+          <AlertCircle className="size-5 shrink-0" />
+
+          <p>{error}</p>
+        </div>
+      )}
+
+          </div>}
+          <fieldset
+            disabled={busy || imageBusy || Boolean(pendingProduct) || checking}
+            className={purchaseMode ? "m-0 min-w-0 border-0 p-0" : "min-w-0 space-y-4"}
+          >
+            <div className={`grid min-w-0 items-start gap-4 ${purchaseMode ? "grid-cols-1 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]" : "lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_350px]"}`}>
 
               {/* Product information */}
-              <section className={`${panel} space-y-5`}>
+              <section className={`${panel} ${purchaseMode ? "space-y-3 md:col-start-1 md:row-start-1 md:row-span-2" : "space-y-5"}`}>
                 <div className="flex items-center gap-2">
                   <Package className="size-5 text-blue-600" />
 
@@ -931,12 +1193,17 @@ export default function CreateProductForm() {
                   </h2>
                 </div>
 
+                <Field label="Product Master / အခြေခံစာရင်း">
+                  <ProductMasterSelect selected={form.master} disabled={busy || imageBusy || Boolean(pendingProduct) || checking} onSelect={chooseMaster}/>
+                  <p className="text-xs text-neutral-500">Master ရွေးပါက အမည်၊ ယူနစ်၊ အမျိုးအစားနှင့် ပုံကို အလိုအလျောက် ဖြည့်မည်။ မရွေးလျှင် မူလ Manual Create အတိုင်း ဆက်လုပ်နိုင်ပါသည်။</p>
+                </Field>
                 <Field label="ကုန်ပစ္စည်းအမည် *">
                   <input
                     aria-label="Product Name"
                     required
                     maxLength={255}
                     value={form.product_name}
+                    readOnly={Boolean(form.master)}
                     placeholder="ကုန်ပစ္စည်းအမည်"
                     className={inputClass}
                     onChange={(event) =>
@@ -1024,23 +1291,24 @@ export default function CreateProductForm() {
                 </div>
 
                 <Field label="Category / အမျိုးအစား">
-                  <CategorySelect
+                  {form.master ? <input aria-label="Product Category" readOnly value={`${form.master.categoryName} (${form.category})`} className={inputClass}/> : <CategorySelect
                     value={form.category}
                     onChange={(value) =>
                       setField("category", value)
                     }
-                  />
+                  />}
                 </Field>
 
                 {/* Unit */}
                 <Field label="Unit / ယူနစ် *">
-                  <UnitSelect
+                  {form.master ? <input aria-label="Product Unit" readOnly value={form.unit} className={inputClass}/> : <UnitSelect
+                    key="manual-unit"
                     required
                     value={form.unit}
                     onChange={(value) =>
                       setField("unit", value)
                     }
-                  />
+                  />}
                 </Field>
 
                 <Field label="မှတ်ချက် / Note">
@@ -1048,7 +1316,7 @@ export default function CreateProductForm() {
                     aria-label="Product Note"
                     value={form.note}
                     placeholder="ကုန်ပစ္စည်းဆိုင်ရာ မှတ်ချက်..."
-                    className={`${inputClass} min-h-28 resize-y py-3`}
+                    className={`${inputClass} resize-y py-3 ${purchaseMode ? "min-h-16" : "min-h-28"}`}
                     onChange={(event) =>
                       setField(
                         "note",
@@ -1060,7 +1328,7 @@ export default function CreateProductForm() {
               </section>
 
               {/* Product image */}
-              <section className={`${panel} space-y-4`}>
+              <section className={`${panel} ${purchaseMode ? "space-y-2 md:col-start-2 md:row-start-1" : "space-y-4"}`}>
                 <h2 className="font-semibold">
                   Product Image
                 </h2>
@@ -1068,17 +1336,20 @@ export default function CreateProductForm() {
                 <button
                   type="button"
                   aria-label="Select product image"
+                  style={purchaseMode ? { height: 120, maxHeight: 120, aspectRatio: "auto" } : undefined}
                   onClick={() =>
                     uploadRef.current?.click()
                   }
-                  className="relative flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl border border-dashed border-neutral-300 bg-white/50 dark:border-white/15 dark:bg-white/5"
+                  className={`relative flex w-full items-center justify-center overflow-hidden rounded-xl border border-dashed border-neutral-300 bg-white/50 dark:border-white/15 dark:bg-white/5 ${purchaseMode ? "h-28 md:h-32" : "aspect-square"}`}
                 >
                   {imageBusy ? (
                     <Loader2 className="size-8 animate-spin text-blue-600" />
-                  ) : preview ? (
+                  ) : displayPreview ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
-                      src={preview}
+                      key={displayPreview}
+                      src={displayPreview}
+                      onError={() => { if (!preview) setFailedMasterImage(inheritedImage); }}
                       alt="Product image preview"
                       className="h-full w-full object-contain"
                     />
@@ -1096,6 +1367,14 @@ export default function CreateProductForm() {
                     </div>
                   )}
                 </button>
+
+                {form.master && <p className="text-xs text-neutral-500">{image ? "Product-specific image · Master ပုံအစား အသစ်သုံးမည်" : inheritedImage ? "Master Image · Save လုပ်ချိန် Backend မှ ချိတ်ဆက်မည်" : "Master Image မရှိပါ။ ပုံအသစ် ထည့်နိုင်ပါသည်။"}</p>}
+                {masterImageFailed && (
+                  <div role="alert" className="space-y-2 rounded-lg bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-300">
+                    <p>Master Image ဖော်ပြ၍ မရပါ။ Backend image URL နှင့် browser Network ကို စစ်ဆေးပါ။</p>
+                    {inheritedImage && <button type="button" className={buttonClass} onClick={() => setFailedMasterImage("")}>Retry Image</button>}
+                  </div>
+                )}
 
                 <input
                   ref={uploadRef}
@@ -1173,10 +1452,9 @@ export default function CreateProductForm() {
                   />
                 </div>
               </section>
-            </div>
 
             {/* Pricing and inventory */}
-            <section className={`${panel} space-y-5`}>
+            <section className={`${panel} ${purchaseMode ? "space-y-3 md:col-start-2 md:row-start-2" : "space-y-5 lg:col-span-2"}`}>
               <div className="flex items-center gap-2">
                 <CircleDollarSign className="size-5 text-blue-600" />
 
@@ -1185,7 +1463,7 @@ export default function CreateProductForm() {
                 </h2>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-3">
+              <div className={`grid ${purchaseMode ? "grid-cols-2 gap-3" : "gap-4 sm:grid-cols-3"}`}>
 
                 {/* Selling price */}
                 <Field
@@ -1215,6 +1493,7 @@ export default function CreateProductForm() {
                 >
                   <input
                     aria-label="Opening Stock"
+                    readOnly={purchaseMode}
                     required
                     type="number"
                     min="0"
@@ -1223,12 +1502,9 @@ export default function CreateProductForm() {
                       form.product_quantity_amount
                     }
                     className={`${inputClass} text-right tabular-nums`}
-                    onChange={(event) =>
-                      setField(
-                        "product_quantity_amount",
-                        event.target.value
-                      )
-                    }
+                    onChange={(event) => {
+                      if (!purchaseMode) setField("product_quantity_amount", event.target.value);
+                    }}
                   />
                 </Field>
 
@@ -1251,7 +1527,9 @@ export default function CreateProductForm() {
                 </Field>
               </div>
 
-              {/* Inventory summary */}
+              {purchaseMode ? (
+                <p className="rounded-lg bg-blue-500/5 p-2 text-xs text-neutral-500 dark:bg-blue-500/10">Purchase Confirm လုပ်မှ Stock တိုးပါမည်။</p>
+              ) : (
               <div className="grid gap-3 sm:grid-cols-3">
 
                 <div className="rounded-xl bg-blue-500/5 p-4 dark:bg-blue-500/10">
@@ -1297,21 +1575,23 @@ export default function CreateProductForm() {
                   </p>
                 </div>
               </div>
+              )}
             </section>
+            </div>
           </fieldset>
+          </div>
 
           {/* Bottom actions */}
-          <div className="flex flex-wrap justify-end gap-3 pb-8">
-            <Link
-              href="/dashboard/products"
-              className={buttonClass}
-            >
-              Cancel
-            </Link>
+          <div style={purchaseMode ? { flexShrink: 0, minWidth: 0, position: "relative", zIndex: 1 } : undefined} className={purchaseMode ? "grid shrink-0 grid-cols-[1fr_2fr] gap-3 border-t border-neutral-200 bg-white px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-neutral-900 sm:flex sm:justify-end" : "flex flex-wrap justify-end gap-3 pb-8"}>
+            {props.mode === "purchase" ? (
+              <button type="button" disabled={busy || imageBusy || checking || Boolean(pendingProduct)} onClick={props.onCancel} className={buttonClass}>ပယ်ဖျက်မည်</button>
+            ) : (
+              <Link href="/dashboard/products" className={buttonClass}>Cancel</Link>
+            )}
 
             <button
               type="submit"
-              disabled={busy || imageBusy}
+              disabled={busy || imageBusy || checking || Boolean(pendingProduct)}
               className={primaryButton}
             >
               {busy ? (
@@ -1322,7 +1602,7 @@ export default function CreateProductForm() {
 
               {busy
                 ? "Saving Product..."
-                : "Create Product"}
+                : purchaseMode ? "Create & Purchase" : "Create Product"}
             </button>
           </div>
         </form>
@@ -1449,9 +1729,14 @@ export default function CreateProductForm() {
                           key={field}
                           className="p-2"
                         >
-                          {field === "unit" ? (
+                          {field === "product_name" ? (
+                            <div className="min-w-64 space-y-2">
+                              <ProductMasterSelect selected={row.master} disabled={disabled} onSelect={master => chooseRowMaster(row.id, master)}/>
+                              <input aria-label={`Product Name ${index + 1}`} disabled={disabled} readOnly={Boolean(row.master)} value={row.product_name} maxLength={255} className={inputClass} onChange={e => updateRow(row.id, "product_name", e.target.value)}/>
+                            </div>
+                          ) : field === "unit" ? (
                             <div className="min-w-36">
-                              <UnitSelect
+                              {row.master ? <input readOnly aria-label="Product Unit" value={row.unit} className={inputClass}/> : <UnitSelect
                                 value={row.unit}
                                 disabled={disabled}
                                 onChange={(value) =>
@@ -1461,11 +1746,11 @@ export default function CreateProductForm() {
                                     value
                                   )
                                 }
-                              />
+                              />}
                             </div>
                           ) : field === "category" ? (
                             <div className="min-w-36">
-                              <CategorySelect
+                              {row.master ? <input readOnly aria-label="Product Category" value={row.master.categoryName} className={inputClass}/> : <CategorySelect
                                 value={row.category}
                                 disabled={disabled}
                                 onChange={(value) =>
@@ -1475,7 +1760,7 @@ export default function CreateProductForm() {
                                     value
                                   )
                                 }
-                              />
+                              />}
                             </div>
                           ) : (
                             <input
@@ -1493,11 +1778,7 @@ export default function CreateProductForm() {
                               }
                               min="0"
                               step="0.01"
-                              className={`${inputClass} ${
-                                field === "product_name"
-                                  ? "min-w-48"
-                                  : "min-w-28"
-                              }`}
+                              className={`${inputClass} min-w-28`}
                               onChange={(event) =>
                                 updateRow(
                                   row.id,
@@ -1585,6 +1866,6 @@ export default function CreateProductForm() {
           </div>
         </section>
       )}
-    </main>
+    </div>
   );
 }

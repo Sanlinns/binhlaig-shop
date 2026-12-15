@@ -9,6 +9,8 @@ import {
 } from "react";
 
 import Link from "next/link";
+import CreateSupplierDialog from "./CreateSupplierDialog";
+import CreateProductDialog from "./CreateProductDialog";
 
 import { useRouter } from "next/navigation";
 
@@ -47,8 +49,8 @@ import type {
 import {
   money,
   readQuantity,
-  readMoney,
-  calculateLineTotal,
+  calculatePurchasePrice,
+  type CalculationItem,
   calculatePurchaseTotal,
   shopDate,
 } from "@/lib/purchases/calculations";
@@ -219,95 +221,13 @@ function getLineCalculation(
 ): LineCalculation | null {
   const quantity = getQuantity(item);
 
-  if (
-    quantity === null ||
-    !item.price.trim()
-  ) {
-    return null;
-  }
+  if (quantity === null) return null;
 
-  const price = readMoney(item.price);
-
-  if (price === null || price < 0) {
-    return null;
-  }
-
-  /* UNIT PRICE MODE */
-
-  if (item.priceMode === "unit") {
-    const amount = calculateLineTotal(
-      String(quantity),
-      item.price
-    );
-
-    if (amount === null) {
-      return null;
-    }
-
-    return {
-      quantity,
-      unitCost: price,
-      amount,
-    };
-  }
-
-  /* TOTAL PRICE MODE */
-
-  const amount = price;
-
-  const unitCost = amount / quantity;
-
-  if (!Number.isFinite(unitCost)) {
-    return null;
-  }
-
-  return {
-    quantity,
-    unitCost,
-    amount,
-  };
-}
-
-/* ========================================
-   BACKEND UNIT COST COMPATIBILITY
-
-   Existing Spring Boot contract currently
-   uses quantity + unitCost.
-
-   Do not silently change the user's
-   entered total when rounding unitCost.
-======================================== */
-
-function getBackendUnitCost(
-  item: PurchaseLine
-): string | null {
-  const result = getLineCalculation(item);
-
-  if (!result) {
-    return null;
-  }
-
-  if (item.priceMode === "unit") {
-    return item.price.trim();
-  }
-
-  const roundedCost =
-    result.unitCost.toFixed(2);
-
-  const calculated = calculateLineTotal(
-    String(result.quantity),
-    roundedCost
+  return calculatePurchasePrice(
+    String(quantity),
+    item.price,
+    item.priceMode
   );
-
-  if (
-    calculated === null ||
-    Math.round(calculated * 100) !==
-      Math.round(result.amount * 100)
-  ) {
-    return null;
-  }
-
-  return roundedCost;
 }
 
 /* ========================================
@@ -509,6 +429,12 @@ export default function CreatePurchasePage({
   const [supplierId, setSupplierId] =
     useState("");
 
+  const [supplierDialogOpen, setSupplierDialogOpen] =
+    useState(false);
+
+  const [productDialogOpen, setProductDialogOpen] =
+    useState(false);
+
   const [purchaseDate, setPurchaseDate] =
     useState("");
 
@@ -657,6 +583,49 @@ export default function CreatePurchasePage({
   }, [reload]);
 
   /* ======================================
+     REFRESH MASTER DATA WHEN RETURNING
+     FROM PRODUCT / SUPPLIER MANAGEMENT
+  ====================================== */
+
+  useEffect(() => {
+    function refreshMasterData() {
+      if (
+        document.visibilityState !== "visible" ||
+        locked || loading || supplierDialogOpen || productDialogOpen ||
+        selectedProduct !== null
+      ) return;
+
+      setReload((value) => value + 1);
+    }
+
+    document.addEventListener("visibilitychange", refreshMasterData);
+    return () => {
+      document.removeEventListener("visibilitychange", refreshMasterData);
+    };
+  }, [locked, loading, supplierDialogOpen, productDialogOpen, selectedProduct]);
+
+  /* ======================================
+     QUICK CREATE SUPPLIER CALLBACK
+  ====================================== */
+
+  function handleSupplierCreated(supplier: Supplier) {
+    if (supplier.status !== undefined && supplier.status !== "ACTIVE") {
+      setError("Supplier အသစ်ကို အသုံးပြုနိုင်သော အခြေအနေ မရှိသေးပါ။");
+      setSupplierDialogOpen(false);
+      return;
+    }
+
+    setSuppliers((previous) => [
+      ...previous.filter((item) => item.id !== supplier.id),
+      supplier,
+    ].sort((a, b) => a.name.localeCompare(b.name)));
+
+    setSupplierId(String(supplier.id));
+    setSupplierDialogOpen(false);
+    setError("");
+  }
+
+  /* ======================================
      BEFORE UNLOAD PROTECTION
   ====================================== */
 
@@ -772,23 +741,21 @@ export default function CreatePurchasePage({
   ====================================== */
 
   const summary = useMemo(() => {
-    const lines = [];
+    const lines: CalculationItem[] = [];
 
     for (const item of items) {
-      const result =
-        getLineCalculation(item);
+      const result = getLineCalculation(item);
+      if (!result) return null;
 
-      const unitCost =
-        getBackendUnitCost(item);
+      const quantity = String(result.quantity);
 
-      if (!result || unitCost === null) {
-        return null;
-      }
-
-      lines.push({
-        quantity: String(result.quantity),
-        unitCost,
-      });
+      // Keep the original entered total; never reconstruct it
+      // from a rounded unit cost.
+      lines.push(
+        item.priceMode === "total"
+          ? { quantity, totalPrice: item.price.trim() }
+          : { quantity, unitCost: item.price.trim() }
+      );
     }
 
     return calculatePurchaseTotal(
@@ -839,7 +806,7 @@ export default function CreatePurchasePage({
   function openProduct(
     product: ShopProduct
   ) {
-    if (locked || loading) return;
+    if (locked || loading || supplierDialogOpen) return;
 
     if (!product.unit.trim()) {
       setError(
@@ -874,6 +841,27 @@ export default function CreatePurchasePage({
     setDialogPrice("");
 
     setDialogError("");
+  }
+
+  /* ======================================
+     QUICK CREATE PRODUCT CALLBACK
+  ====================================== */
+
+  function handleProductCreated(product: Product) {
+    setProducts((previous) => [
+      product,
+      ...previous.filter((item) => item.id !== product.id),
+    ]);
+
+    setQuery("");
+    setCategory("ALL");
+    setPage(1);
+    setProductDialogOpen(false);
+    setError("");
+
+    // Use the actual persisted product returned by the API.
+    // The existing purchase dialog handles quantity and price.
+    openProduct(product);
   }
 
   /* ======================================
@@ -994,17 +982,6 @@ export default function CreatePurchasePage({
     if (!result) {
       setDialogError(
         "အရေအတွက်နှင့် ဝယ်ဈေးကို စစ်ဆေးပါ။"
-      );
-
-      return;
-    }
-
-    const backendCost =
-      getBackendUnitCost(dialogItem);
-
-    if (backendCost === null) {
-      setDialogError(
-        "စုစုပေါင်းဝယ်ဈေးကို ဒသမနှစ်နေရာပါ တစ်ယူနစ်ဝယ်ဈေးဖြင့် အတိအကျ ပြောင်း၍မရပါ။ Backend Total Price Mode လိုအပ်ပါသည်။"
       );
 
       return;
@@ -1179,26 +1156,32 @@ export default function CreatePurchasePage({
       const calculation =
         getLineCalculation(item);
 
-      const cost =
-        getBackendUnitCost(item);
-
-      if (!calculation || cost === null) {
+      if (!calculation) {
         setError(
           `${item.product.name} ၏ ဝယ်ဈေးကို စစ်ဆေးပါ။`
         );
-
         return null;
       }
 
-      requestItems.push({
+      const base = {
         productId: item.product.id,
-
         quantity: calculation.quantity,
-
         purchaseUnit: item.product.unit,
+      };
 
-        unitCost: Number(cost),
-      });
+      if (item.priceMode === "total") {
+        requestItems.push({
+          ...base,
+          calculationMode: "TOTAL_PRICE",
+          totalPrice: calculation.amount,
+        });
+      } else {
+        requestItems.push({
+          ...base,
+          calculationMode: "UNIT_COST",
+          unitCost: calculation.unitCost,
+        });
+      }
     }
 
     return {
@@ -1236,6 +1219,8 @@ export default function CreatePurchasePage({
     if (
       savingRef.current ||
       savedId !== null ||
+      supplierDialogOpen ||
+      productDialogOpen ||
       selectedProduct !== null
     ) {
       return;
@@ -1449,40 +1434,40 @@ export default function CreatePurchasePage({
           "
         >
 
-          {/* SUPPLIER */}
+          {/* SUPPLIER — SELECT OR QUICK CREATE */}
 
-          <label className="space-y-1">
-            <span className="text-xs font-medium">
+          <div className="min-w-0 space-y-1">
+            <label htmlFor="purchase-supplier" className="text-xs font-medium">
               ရောင်းသွင်းသူ / ဆိုင်အမည်
-            </span>
-
-            <select
-              value={supplierId}
-              disabled={locked || loading}
-              onChange={(event) => {
-                setSupplierId(
-                  event.target.value
-                );
-              }}
-              className={`
-                ${input}
-                dark:bg-neutral-900
-              `}
-            >
-              <option value="">
-                Supplier မသတ်မှတ်ပါ
-              </option>
-
-              {suppliers.map((supplier) => (
-                <option
-                  key={supplier.id}
-                  value={supplier.id}
-                >
-                  {supplier.name}
-                </option>
-              ))}
-            </select>
-          </label>
+            </label>
+            <div className="flex min-w-0 items-stretch gap-2">
+              <select
+                id="purchase-supplier"
+                value={supplierId}
+                disabled={locked || loading || supplierDialogOpen || productDialogOpen}
+                onChange={(event) => setSupplierId(event.target.value)}
+                className={`${input} min-w-0 flex-1 dark:bg-neutral-900`}
+              >
+                <option value="">Supplier မသတ်မှတ်ပါ</option>
+                {suppliers.map((supplier) => (
+                  <option key={supplier.id} value={supplier.id}>
+                    {supplier.name}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={locked || loading || supplierDialogOpen || productDialogOpen || selectedProduct !== null}
+                onClick={() => setSupplierDialogOpen(true)}
+                aria-label="Create new supplier"
+                title="Supplier အသစ်"
+                className={`${primary} min-h-11 shrink-0 gap-1.5 px-3 touch-manipulation`}
+              >
+                <Plus size={18} />
+                <span className="hidden sm:inline">အသစ်</span>
+              </button>
+            </div>
+          </div>
 
           {/* PURCHASE DATE */}
 
@@ -1578,9 +1563,25 @@ export default function CreatePurchasePage({
               Select Products
             </h2>
 
-            <span className="text-xs text-neutral-500">
-              {filteredProducts.length} Items
-            </span>
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              <span className="text-xs text-neutral-500">
+                {filteredProducts.length} Items
+              </span>
+              <button
+                type="button"
+                disabled={
+                  locked || loading || supplierDialogOpen ||
+                  productDialogOpen || selectedProduct !== null ||
+                  items.length >= MAX_ITEMS
+                }
+                onClick={() => setProductDialogOpen(true)}
+                className={`${primary} min-h-11 gap-1.5 px-3 touch-manipulation`}
+                aria-label="Create new product"
+              >
+                <Plus size={17} />
+                ပစ္စည်းအသစ်
+              </button>
+            </div>
           </div>
 
           {/* SEARCH */}
@@ -2274,6 +2275,8 @@ export default function CreatePurchasePage({
                 type="button"
                 disabled={
                   busy ||
+                  supplierDialogOpen ||
+                  productDialogOpen ||
                   selectedProduct !== null ||
                   (
                     !uncertain &&
@@ -2346,8 +2349,9 @@ export default function CreatePurchasePage({
               }
             }}
             className="
-              flex w-full max-w-lg
-              max-h-[90dvh] flex-col
+              flex w-full min-w-0 max-w-lg
+              md:max-w-3xl lg:max-w-4xl
+              max-h-[calc(100dvh-24px)] flex-col
               overflow-hidden rounded-2xl
               bg-white shadow-2xl
               dark:bg-neutral-900
@@ -2358,10 +2362,10 @@ export default function CreatePurchasePage({
 
             <header
               className="
-                flex items-center
+                flex shrink-0 items-center
                 justify-between gap-3
                 border-b border-neutral-200
-                p-4 dark:border-white/10
+                p-3 md:px-5 dark:border-white/10
               "
             >
               <div className="flex items-center gap-3">
@@ -2403,13 +2407,14 @@ export default function CreatePurchasePage({
 
             <div
               className="
-                min-h-0 space-y-4
-                overflow-y-auto p-4
+                min-h-0 flex-1 space-y-3
+                overflow-y-auto overscroll-contain p-3 md:p-4
               "
             >
 
               <ErrorBox message={dialogError} />
-
+              <div className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] md:gap-4">
+                <div className="min-w-0 space-y-3">
               {/* CURRENT STOCK */}
 
               <div
@@ -2680,6 +2685,8 @@ export default function CreatePurchasePage({
                   )}
               </section>
 
+                </div>
+                <div className="min-w-0 space-y-3">
               {/* =================================
                   CALCULATED RESULT
               ================================= */}
@@ -2738,12 +2745,14 @@ export default function CreatePurchasePage({
                 </div>
               </section>
 
-              {dialogResult &&
-                getBackendUnitCost(dialogItem) === null && (
-                  <ErrorBox
-                    message="လက်ရှိ Backend ဝယ်ဈေးတွက်ချက်မှုဖြင့် ဒီစုစုပေါင်းငွေကို အတိအကျ သိမ်းဆည်း၍ မရသေးပါ။"
-                  />
-                )}
+              {dialogResult && dialogPriceMode === "total" && (
+                <p className="text-xs text-neutral-500">
+                  တစ်ယူနစ်ဝယ်ဈေးသည် ခန့်မှန်းဖော်ပြချက်ဖြစ်ပြီး
+                  ထည့်သွင်းထားသော စုစုပေါင်းဝယ်ဈေးအတိုင်း သိမ်းဆည်းပါမည်။
+                </p>
+              )}
+                </div>
+              </div>
             </div>
 
             {/* =================================
@@ -2753,15 +2762,16 @@ export default function CreatePurchasePage({
             <footer
               className="
                 grid shrink-0
-                grid-cols-2 gap-3
+                grid-cols-[1fr_2fr] gap-3
                 border-t border-neutral-200
-                p-4 dark:border-white/10
+                px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]
+                dark:border-white/10
               "
             >
               <button
                 type="button"
                 onClick={closeDialog}
-                className={button}
+                className={`${button} min-h-12 touch-manipulation`}
               >
                 ပယ်ဖျက်မည်
               </button>
@@ -2770,11 +2780,10 @@ export default function CreatePurchasePage({
                 type="button"
                 disabled={
                   locked ||
-                  !dialogResult ||
-                  getBackendUnitCost(dialogItem) === null
+                  !dialogResult
                 }
                 onClick={confirmProduct}
-                className={primary}
+                className={`${primary} min-h-12 touch-manipulation`}
               >
                 {editingLineId !== null ? (
                   <CheckCircle2 size={18} />
@@ -2789,6 +2798,22 @@ export default function CreatePurchasePage({
             </footer>
           </section>
         </div>
+      )}
+      {/* QUICK CREATE SUPPLIER DIALOG */}
+      {supplierDialogOpen && (
+        <CreateSupplierDialog
+          open={supplierDialogOpen}
+          onClose={() => setSupplierDialogOpen(false)}
+          onCreated={handleSupplierCreated}
+        />
+      )}
+      {/* QUICK CREATE PRODUCT DIALOG */}
+      {productDialogOpen && (
+        <CreateProductDialog
+          open={productDialogOpen}
+          onClose={() => setProductDialogOpen(false)}
+          onCreated={handleProductCreated}
+        />
       )}
     </main>
   );
