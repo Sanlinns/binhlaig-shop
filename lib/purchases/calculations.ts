@@ -2,8 +2,21 @@
    BIGINT CONSTANTS
 ======================================== */
 const ZERO = BigInt(0);
-const FIFTY = BigInt(50);
-const HUNDRED = BigInt(100);
+export const QUANTITY_SCALE = 1000;
+export const MONEY_SCALE = 100;
+export type QuantityPrecision = 2 | 3;
+
+// Legacy callers retain two decimals until backend capability is verified.
+export function getPurchaseQuantityPrecision(
+  unit: string | null | undefined,
+  fractionalPyiEnabled = false
+): QuantityPrecision {
+  return fractionalPyiEnabled === true && /^(ပြည်|pyi)$/iu.test(unit?.trim() ?? "") ? 3 : 2;
+}
+
+function quantityScale(precision: QuantityPrecision): bigint {
+  return BigInt(precision === 3 ? QUANTITY_SCALE : MONEY_SCALE);
+}
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 
 /* ========================================
@@ -29,16 +42,21 @@ function scaledNumber(value: string, scale: number): bigint | null {
   return BigInt(whole + fraction.padEnd(scale, "0"));
 }
 
-// Ensure the number returned to callers can represent the same cents.
-function fromMinor(value: bigint): number | null {
+// Ensure the returned number represents the same scaled integer.
+function fromScaled(value: bigint, precision: QuantityPrecision): number | null {
   if (value < ZERO || value > MAX_SAFE) return null;
-  const result = Number(value) / 100;
-  return scaledNumber(String(result), 2) === value ? result : null;
+  const result = Number(value) / Number(quantityScale(precision));
+  return scaledNumber(String(result), precision) === value ? result : null;
 }
 
-export function readQuantity(value: string): number | null {
-  const scaled = scaledNumber(value, 2);
-  return scaled === null || scaled <= ZERO ? null : fromMinor(scaled);
+function fromMinor(value: bigint): number | null {
+  return fromScaled(value, 2);
+}
+
+export function readQuantity(value: string, precision: QuantityPrecision = 2): number | null {
+  if (precision !== 2 && precision !== 3) return null;
+  const scaled = scaledNumber(value, precision);
+  return scaled === null || scaled <= ZERO ? null : fromScaled(scaled, precision);
 }
 
 export function readMoney(value: string): number | null {
@@ -49,26 +67,29 @@ export function readMoney(value: string): number | null {
 /* ========================================
    UNIT COST: HALF_UP TO TWO DECIMALS
 ======================================== */
-function calculateLineMinor(quantity: string, unitCost: string): bigint | null {
-  const qty = scaledNumber(quantity, 2);
+function calculateLineMinor(quantity: string, unitCost: string, precision: QuantityPrecision = 2): bigint | null {
+  if (precision !== 2 && precision !== 3) return null;
+  const qty = scaledNumber(quantity, precision);
   const cost = scaledNumber(unitCost, 2);
   if (qty === null || cost === null || qty <= ZERO ||
-      fromMinor(qty) === null || fromMinor(cost) === null) return null;
-  const minor = (qty * cost + FIFTY) / HUNDRED;
+      fromScaled(qty, precision) === null || fromMinor(cost) === null) return null;
+  const scale = quantityScale(precision);
+  const minor = (qty * cost + scale / BigInt(2)) / scale;
   return fromMinor(minor) === null ? null : minor;
 }
 
-export function calculateLineTotal(quantity: string, unitCost: string): number | null {
-  const minor = calculateLineMinor(quantity, unitCost);
+export function calculateLineTotal(quantity: string, unitCost: string, precision: QuantityPrecision = 2): number | null {
+  const minor = calculateLineMinor(quantity, unitCost, precision);
   return minor === null ? null : fromMinor(minor);
 }
 
 /* ========================================
    PURCHASE ITEM: EXACTLY ONE PRICE FIELD
 ======================================== */
-export type CalculationItem =
+export type CalculationItem = { quantityPrecision?: QuantityPrecision } & (
   | { quantity: string; unitCost: string; totalPrice?: never }
-  | { quantity: string; totalPrice: string; unitCost?: never };
+  | { quantity: string; totalPrice: string; unitCost?: never }
+);
 
 export type PurchasePriceResult = {
   quantity: number;
@@ -78,7 +99,8 @@ export type PurchasePriceResult = {
 };
 
 function calculatePurchaseItemMinor(item: CalculationItem): bigint | null {
-  if (readQuantity(item.quantity) === null) return null;
+  const precision = item.quantityPrecision ?? 2;
+  if (readQuantity(item.quantity, precision) === null) return null;
   const hasUnitCost = item.unitCost !== undefined;
   const hasTotalPrice = item.totalPrice !== undefined;
   if (hasUnitCost === hasTotalPrice) return null;
@@ -89,7 +111,7 @@ function calculatePurchaseItemMinor(item: CalculationItem): bigint | null {
   }
   return item.unitCost === undefined
     ? null
-    : calculateLineMinor(item.quantity, item.unitCost);
+    : calculateLineMinor(item.quantity, item.unitCost, precision);
 }
 
 export function calculatePurchaseItemTotal(item: CalculationItem): number | null {
@@ -100,20 +122,21 @@ export function calculatePurchaseItemTotal(item: CalculationItem): number | null
 export function calculatePurchasePrice(
   quantityInput: string,
   priceInput: string,
-  priceMode: "unit" | "total"
+  priceMode: "unit" | "total",
+  precision: QuantityPrecision = 2
 ): PurchasePriceResult | null {
-  const quantity = readQuantity(quantityInput);
+  const quantity = readQuantity(quantityInput, precision);
   if (quantity === null || !priceInput.trim()) return null;
   const price = readMoney(priceInput);
   if (price === null) return null;
   if (priceMode === "unit") {
-    const amount = calculateLineTotal(quantityInput, priceInput);
+    const amount = calculateLineTotal(quantityInput, priceInput, precision);
     return amount === null ? null : {
       quantity, unitCost: price, amount, calculationMode: "UNIT_COST",
     };
   }
   if (priceMode !== "total") return null;
-  const amount = calculatePurchaseItemTotal({ quantity: quantityInput, totalPrice: priceInput });
+  const amount = calculatePurchaseItemTotal({ quantity: quantityInput, totalPrice: priceInput, quantityPrecision: precision });
   if (amount === null) return null;
   const unitCost = amount / quantity; // Display only; do not send in TOTAL_PRICE payload.
   return Number.isFinite(unitCost) ? {

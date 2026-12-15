@@ -14,6 +14,7 @@ import JsBarcode from "jsbarcode";
 
 import {
   ArrowLeft,
+  ExternalLink,
   PackagePlus,
   Package,
   Layers,
@@ -43,7 +44,7 @@ import type { Product } from "@/lib/purchases/types";
 
 type CreateProductFormProps =
   | { mode?: "standalone" }
-  | { mode: "purchase"; onCreated: (product: Product) => void; onCancel: () => void };
+  | { mode: "purchase"; initialMaster?: ProductMaster; onCreated: (product: Product) => void; onCancel: () => void };
 
 class ProductCreateError extends Error {
   constructor(message: string, public uncertain: boolean) { super(message); }
@@ -68,12 +69,12 @@ async function findPurchaseProduct(form: ProductForm, confirmedId?: number): Pro
       p.category !== form.category ||
       String(p.barcode ?? "").trim() !== form.barcode.trim()) return null;
   if (confirmedId !== undefined && p.id !== confirmedId) return null;
-  if (form.master && confirmedId === undefined && p.productMasterId !== form.master.id) return null;
+  if (form.master && p.productMasterId !== form.master.id) return null;
   // Use the server's canonical unit; it may normalize Myanmar unit aliases.
   return { ...p, barcode: p.barcode ?? "" } as Product;
 }
 
-type ProductMaster = {
+export type ProductMaster = {
   id: number;
   productName: string;
   unit: string;
@@ -172,6 +173,39 @@ const numberFormat = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 2,
 });
 
+// Enable only after the deployed product-create API and stock migration
+// support three decimal places. This client flag is not authorization.
+const PYI_OPENING_STOCK_ENABLED =
+  process.env.NEXT_PUBLIC_PRODUCT_PYI_OPENING_ENABLED === "true";
+
+function openingStockPrecision(unit: string): 2 | 3 {
+  return PYI_OPENING_STOCK_ENABLED && /^(ပြည်|pyi)$/iu.test(unit.trim())
+    ? 3 : 2;
+}
+
+function openingStockStep(unit: string): "0.01" | "0.001" {
+  return openingStockPrecision(unit) === 3 ? "0.001" : "0.01";
+}
+
+function validOpeningStock(value: string, unit: string): boolean {
+  const text = value.trim();
+  const precision = openingStockPrecision(unit);
+  if (!/^\d+(?:\.\d+)?$/.test(text)) return false;
+  const [whole, fraction = ""] = text.split(".");
+  if (whole.length > 10 || fraction.length > precision) return false;
+  const minor = Number(whole + fraction.padEnd(precision, "0"));
+  const quantity = Number(text);
+  return Number.isSafeInteger(minor) && Number.isFinite(quantity) &&
+    quantity >= 0 && minor / (10 ** precision) === quantity;
+}
+
+function formatOpeningStock(value: string, unit: string): string {
+  if (!validOpeningStock(value, unit)) return "—";
+  return new Intl.NumberFormat("en-US", {
+    maximumFractionDigits: openingStockPrecision(unit),
+  }).format(Number(value));
+}
+
 const MAX_IMAGE_SIZE = 3 * 1024 * 1024;
 
 // SKU generation
@@ -244,8 +278,8 @@ function validateForm(form: ProductForm) {
     return "ရောင်းဈေး မှားနေပါသည်။";
   }
 
-  if (!validDecimal(form.product_quantity_amount)) {
-    return "အဖွင့်လက်ကျန် မှားနေပါသည်။";
+  if (!validOpeningStock(form.product_quantity_amount, form.unit)) {
+    return `အဖွင့်လက်ကျန် မှားနေပါသည်။ ဒသမ ${openingStockPrecision(form.unit)} နေရာအထိသာ ထည့်နိုင်ပါသည်။`;
   }
 
   if (!validDecimal(form.product_discount || "0")) {
@@ -689,6 +723,8 @@ async function createProduct(
 
 export default function CreateProductForm(props: CreateProductFormProps = {}) {
   const purchaseMode = props.mode === "purchase";
+  const initialMaster = props.mode === "purchase" ? props.initialMaster : undefined;
+  const masterPurchase = Boolean(initialMaster);
   const [pendingProduct, setPendingProduct] = useState<ProductForm | null>(null);
   const [checking, setChecking] = useState(false);
   const pendingRef = useRef<ProductForm | null>(null);
@@ -729,9 +765,7 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
     "single" | "bulk"
   >("single");
 
-  const [form, setForm] = useState<ProductForm>({
-    ...INITIAL_FORM,
-  });
+  const [form, setForm] = useState<ProductForm>(() => initialMaster ? applyMaster({ ...INITIAL_FORM, product_price: "0" }, initialMaster) : { ...INITIAL_FORM });
 
   const [rows, setRows] = useState<BulkRow[]>([]);
 
@@ -745,7 +779,7 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
   const masterImageFailed = Boolean(!image && form.master?.imagePath && (!inheritedImage || failedMasterImage === inheritedImage));
 
   function chooseMaster(master: ProductMaster | undefined) {
-    if (savingRef.current || pendingRef.current || imageBusy) return;
+    if (initialMaster || savingRef.current || pendingRef.current || imageBusy) return;
     setForm(current => applyMaster(current, master));
     setImage(null);
     setPreview("");
@@ -832,6 +866,9 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
 
     if (savingRef.current || imageBusy || pendingRef.current) return;
 
+    if (masterPurchase && (process.env.NEXT_PUBLIC_PURCHASE_PENDING_PRICE_ENABLED !== "true" || form.master?.id !== initialMaster?.id || form.product_price !== "0" || form.product_discount !== "0")) {
+      setError("Pending-price product creation is not enabled or master data changed."); return;
+    }
     const validation = validateForm(form);
 
     if (validation) {
@@ -852,6 +889,10 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
         const catalog = await api<unknown>("products");
         if (!Array.isArray(catalog)) {
           throw new Error("Product API Response မမှန်ပါ။");
+        }
+        if (initialMaster) {
+          if (!catalog.every(item => item && (item.productMasterId === null || (Number.isSafeInteger(item.productMasterId) && item.productMasterId > 0)))) throw new Error("Product API မှ productMasterId မပါသေးပါ။");
+          if (catalog.some(item => item.productMasterId === initialMaster.id)) throw new Error("ဒီ Master အတွက် Product ရှိပြီးပါပြီ။ Dialog ပိတ်ပြီး Master ကို ပြန်ရွေးပါ။");
         }
         if (catalog.some((item) => item && typeof item.sku === "string" &&
           item.sku.trim().toLowerCase() === payload.sku.trim().toLowerCase())) {
@@ -1084,6 +1125,19 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
             <PackagePlus className="size-7 text-blue-600 dark:text-blue-400" />
           </div>
         </div>
+
+        <nav aria-label="Product management" className="mt-4 flex flex-wrap justify-end gap-2 border-t border-neutral-200/70 pt-3 dark:border-white/10">
+          <Link href="/dashboard/products/categories" target="_blank" rel="noopener noreferrer" className={`${buttonClass} flex-1 sm:flex-none`}>
+            <Layers size={17} className="text-blue-600 dark:text-blue-400" />
+            Categories
+            <ExternalLink size={14} className="text-neutral-500" />
+          </Link>
+          <Link href="/dashboard/products/masters" target="_blank" rel="noopener noreferrer" className={`${buttonClass} flex-1 sm:flex-none`}>
+            <Boxes size={17} className="text-blue-600 dark:text-blue-400" />
+            Product Masters
+            <ExternalLink size={14} className="text-neutral-500" />
+          </Link>
+        </nav>
       </section>
 
       {/* Mode selector */}
@@ -1194,8 +1248,8 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                 </div>
 
                 <Field label="Product Master / အခြေခံစာရင်း">
-                  <ProductMasterSelect selected={form.master} disabled={busy || imageBusy || Boolean(pendingProduct) || checking} onSelect={chooseMaster}/>
-                  <p className="text-xs text-neutral-500">Master ရွေးပါက အမည်၊ ယူနစ်၊ အမျိုးအစားနှင့် ပုံကို အလိုအလျောက် ဖြည့်မည်။ မရွေးလျှင် မူလ Manual Create အတိုင်း ဆက်လုပ်နိုင်ပါသည်။</p>
+                  <ProductMasterSelect selected={form.master} disabled={masterPurchase || busy || imageBusy || Boolean(pendingProduct) || checking} onSelect={chooseMaster}/>
+                  <p className="text-xs text-neutral-500">{masterPurchase ? "Purchase မှ ရွေးထားသော Master ဖြစ်ပါသည်။" : "Master ရွေးပါက အမည်၊ ယူနစ်၊ အမျိုးအစားနှင့် ပုံကို အလိုအလျောက် ဖြည့်မည်။ မရွေးလျှင် Manual Create အတိုင်း ဆက်လုပ်နိုင်ပါသည်။"}</p>
                 </Field>
                 <Field label="ကုန်ပစ္စည်းအမည် *">
                   <input
@@ -1467,10 +1521,11 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
 
                 {/* Selling price */}
                 <Field
-                  label={`ရောင်းဈေး / ${form.unit || "Unit"} *`}
+                  label={masterPurchase ? "Selling Price · Pending" : `ရောင်းဈေး / ${form.unit || "Unit"} *`}
                 >
                   <input
                     aria-label="Selling Price"
+                    readOnly={masterPurchase}
                     required
                     type="number"
                     min="0"
@@ -1496,8 +1551,9 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                     readOnly={purchaseMode}
                     required
                     type="number"
+                    inputMode="decimal"
                     min="0"
-                    step="0.01"
+                    step={openingStockStep(form.unit)}
                     value={
                       form.product_quantity_amount
                     }
@@ -1506,12 +1562,20 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                       if (!purchaseMode) setField("product_quantity_amount", event.target.value);
                     }}
                   />
+                  {!purchaseMode && /^(ပြည်|pyi)$/iu.test(form.unit.trim()) && (
+                    <p className="text-xs text-neutral-500">
+                      {openingStockPrecision(form.unit) === 3
+                        ? "ဥပမာ 10.125 ပြည် · ဒသမ ၃ နေရာ"
+                        : "လက်ရှိ Backend အတွက် ဒသမ ၂ နေရာအထိသာ ထည့်နိုင်ပါသည်။"}
+                    </p>
+                  )}
                 </Field>
 
                 {/* Discount */}
                 <Field label="လျှော့ဈေး">
                   <input
                     aria-label="Discount"
+                    readOnly={masterPurchase}
                     type="number"
                     min="0"
                     step="0.01"
@@ -1528,7 +1592,7 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
               </div>
 
               {purchaseMode ? (
-                <p className="rounded-lg bg-blue-500/5 p-2 text-xs text-neutral-500 dark:bg-blue-500/10">Purchase Confirm လုပ်မှ Stock တိုးပါမည်။</p>
+                <p className="rounded-lg bg-blue-500/5 p-2 text-xs text-neutral-500 dark:bg-blue-500/10">Purchase Confirm လုပ်မှ Stock တိုးပါမည်။ {masterPurchase && "ရောင်းဈေးကို Confirm ပြီးမှ သတ်မှတ်ပါ။"}</p>
               ) : (
               <div className="grid gap-3 sm:grid-cols-3">
 
@@ -1550,11 +1614,7 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                   </div>
 
                   <p className="mt-3 text-xl font-semibold text-emerald-700 tabular-nums dark:text-emerald-400">
-                    {numberFormat.format(
-                      Number(
-                        form.product_quantity_amount
-                      ) || 0
-                    )}
+                    {formatOpeningStock(form.product_quantity_amount, form.unit)}
 
                     <span className="ml-2 text-xs">
                       {form.unit}
@@ -1777,7 +1837,8 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                                   : "text"
                               }
                               min="0"
-                              step="0.01"
+                              step={field === "product_quantity_amount" ? openingStockStep(row.unit) : "0.01"}
+                              inputMode={field === "product_quantity_amount" || field === "product_price" || field === "product_discount" ? "decimal" : undefined}
                               className={`${inputClass} min-w-28`}
                               onChange={(event) =>
                                 updateRow(

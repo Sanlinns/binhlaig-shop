@@ -13,6 +13,7 @@ import {
 import {
   moneyToMinor,
   moneyFromMinor,
+  getQuantityPolicy,
   type CheckoutRequest,
 } from "@/lib/pos/types";
 
@@ -20,6 +21,15 @@ import {
   validStockQuantity,
   isVissUnit,
   MIN_KYATTHA,
+  KYATTHA_PER_VISS,
+  QUANTITY_SCALE,
+  isPyiUnit,
+  toQuantityMinor,
+  fromQuantityMinor,
+  toRiceCups,
+  toKyattha,
+  validateSaleSelection,
+  toMoneyMinor,
 } from "@/lib/pos/sale-weight";
 
 /* =========================================
@@ -28,7 +38,6 @@ import {
 
 const MAX_ITEMS = 100;
 const MAX_QUANTITY = 2147483647;
-const QUANTITY_SCALE = 100;
 // Enable only after Spring Boot enforces the new override contract.
 const CUSTOM_PRICE_ENABLED = process.env.POS_CUSTOM_PRICE_ENABLED === "true";
 // NUMERIC(15,2) monetary columns.
@@ -39,7 +48,7 @@ function validMoney(value: unknown, allowZero = false): value is number {
   const minor = moneyToMinor(value);
   return Number.isSafeInteger(minor) && minor <= MAX_MONEY_MINOR &&
     (allowZero ? minor >= 0 : minor > 0) && value >= 0 &&
-    Math.abs(value - moneyFromMinor(minor)) < 0.000001;
+    value === moneyFromMinor(minor);
 }
 
 const IS_DEVELOPMENT =
@@ -49,19 +58,9 @@ const IS_DEVELOPMENT =
    QUANTITY HELPERS
 ========================================= */
 
-function toQuantityMinor(
-  value: number
-): number {
-  return Math.round(
-    value * QUANTITY_SCALE
-  );
-}
-
-function fromQuantityMinor(
-  value: number
-): number {
-  return value / QUANTITY_SCALE;
-}
+// Quantity helpers are shared with the POS dialog and cart.
+// Money remains scale 100; inventory quantities use scale 1000.
+const MIN_VISS_MINOR = MIN_KYATTHA * (QUANTITY_SCALE / KYATTHA_PER_VISS);
 
 /* =========================================
    JSON RESPONSE
@@ -212,7 +211,7 @@ export async function POST(request: Request) {
         !Number.isSafeInteger(item.productId) ||
         item.productId <= 0 ||
         typeof item.qty !== "number" ||
-        !validStockQuantity(item.qty)
+        !validStockQuantity(item.qty, 3)
       ) {
         throw new POSApiError(
           "ကုန်ပစ္စည်းအရေအတွက် မှားနေပါသည်။",
@@ -224,7 +223,7 @@ export async function POST(request: Request) {
       const itemQuantityMinor =
         toQuantityMinor(item.qty);
 
-      if (itemQuantityMinor <= 0) {
+      if (!Number.isSafeInteger(itemQuantityMinor) || itemQuantityMinor <= 0) {
         throw new POSApiError("Invalid quantity.", 400, "INVALID_PRODUCT_QUANTITY");
       }
 
@@ -304,45 +303,49 @@ export async function POST(request: Request) {
          UNIT VALIDATION
       =================================== */
 
-      if (isViss) {
+      const isPyi = isPyiUnit(product.unit);
+      // Only server-loaded product metadata may enable fractional sales.
+      // Never trust a conversion or feature flag supplied in the browser body.
+      const policy = getQuantityPolicy(product);
+      const fractionalPyi = isPyi &&
+        process.env.POS_PYI_CHECKOUT_ENABLED === "true" &&
+        policy.fractionalPyiEnabled === true;
+      const effectivePolicy = {
+        fractionalPyiEnabled: fractionalPyi,
+        cupsPerPyi: fractionalPyi ? policy.cupsPerPyi : undefined,
+      };
 
-        if (quantityMinor < MIN_KYATTHA) {
-          throw new POSApiError(
-            `${product.name} ကို အနည်းဆုံး ${MIN_KYATTHA} ကျပ်သား ရောင်းချရပါမည်။`,
-            400,
-            "MINIMUM_WEIGHT_REQUIRED",
-            {
-              productId,
-              quantity: qty,
-              minimumKyattha: MIN_KYATTHA,
-            }
-          );
-        }
-
-      } else {
-
-        if (!Number.isSafeInteger(qty)) {
-          throw new POSApiError(
-            `${product.name} ကို ဒဿမအရေအတွက်ဖြင့် ရောင်းချ၍မရပါ။`,
-            400,
-            "INVALID_UNIT_QUANTITY",
-            {
-              productId,
-              unit: product.unit,
-              quantity: qty,
-            }
-          );
-        }
+      if (isViss && quantityMinor < MIN_VISS_MINOR) {
+        throw new POSApiError(
+          `${product.name} ကို အနည်းဆုံး ${MIN_KYATTHA} ကျပ်သား ရောင်းချရပါမည်။`,
+          400, "MINIMUM_WEIGHT_REQUIRED", { productId, quantity: qty, minimumKyattha: MIN_KYATTHA }
+        );
+      }
+      if (isViss && !validStockQuantity(qty, 2)) {
+        throw new POSApiError("ပိဿာ အရေအတွက် ဒသမနှစ်နေရာထက် မကျော်ရပါ။", 400, "INVALID_UNIT_QUANTITY", { productId });
+      }
+      if (isPyi && !fractionalPyi && (!Number.isSafeInteger(qty) || item.saleUnit === "cup")) {
+        throw new POSApiError("ပြည်ယူနစ် ဒသမအရောင်းကို Backend မှ အတည်မပြုရသေးပါ။", 503, "PYI_CHECKOUT_NOT_CONFIGURED", { productId });
+      }
+      if (!isViss && !fractionalPyi && !Number.isSafeInteger(qty)) {
+        throw new POSApiError(
+          `${product.name} ကို ဒဿမအရေအတွက်ဖြင့် ရောင်းချ၍မရပါ။`,
+          400, "INVALID_UNIT_QUANTITY", { productId, unit: product.unit, quantity: qty }
+        );
       }
 
-      // Optional display metadata must match stock quantity exactly.
-      const saleUnit = item.saleUnit ?? (isViss && !Number.isInteger(qty) ? "kyattha" : "stock");
-      const saleQuantity = item.saleQuantity ?? (saleUnit === "kyattha" ? quantityMinor : qty);
+      // Reject null or unknown metadata, not just mismatched numeric values.
+      const saleUnit = item.saleUnit === undefined
+        ? (isViss && !Number.isInteger(qty) ? "kyattha" : "stock")
+        : item.saleUnit;
+      const saleQuantity = item.saleQuantity === undefined
+        ? (saleUnit === "kyattha" ? toKyattha(qty)
+          : saleUnit === "cup" ? toRiceCups(qty, effectivePolicy.cupsPerPyi) : qty)
+        : item.saleQuantity;
       if (
-        (saleUnit !== "stock" && saleUnit !== "kyattha") ||
-        !Number.isSafeInteger(saleQuantity) || saleQuantity <= 0 ||
-        (saleUnit === "kyattha" && (!isViss || saleQuantity !== quantityMinor || saleQuantity < MIN_KYATTHA)) ||
-        (saleUnit === "stock" && (!Number.isInteger(qty) || saleQuantity !== qty))
+        (saleUnit !== "stock" && saleUnit !== "kyattha" && saleUnit !== "cup") ||
+        typeof saleQuantity !== "number" ||
+        !validateSaleSelection({ saleUnit, saleQuantity, stockQuantity: qty }, product.unit, effectivePolicy)
       ) {
         throw new POSApiError("ရောင်းချယူနစ်နှင့် အရေအတွက် မကိုက်ညီပါ။", 400, "INVALID_SALE_QUANTITY", { productId });
       }
@@ -367,43 +370,29 @@ export async function POST(request: Request) {
         );
       }
 
-      const priceMinor =
-        moneyToMinor(product.price);
-
-      if (!Number.isSafeInteger(priceMinor)) {
-        throw new POSApiError(
-          "Product price limit exceeded.",
-          400,
-          "PRICE_LIMIT_EXCEEDED"
-        );
+      const priceMinor = toMoneyMinor(product.price);
+      if (!Number.isSafeInteger(priceMinor) || priceMinor < 0 || priceMinor > MAX_MONEY_MINOR) {
+        throw new POSApiError("Product price limit exceeded.", 400, "PRICE_LIMIT_EXCEEDED");
       }
 
-      /* ===================================
-         DECIMAL PRICE CALCULATION
-
-         Price per Viss: 8000
-         Sale quantity: 0.25
-         Line total: 2000
-      =================================== */
-
-      const rawLineMinor =
-        priceMinor * quantityMinor;
-
-      if (!Number.isSafeInteger(rawLineMinor)) {
-        throw new POSApiError(
-          "Line amount limit exceeded.",
-          400,
-          "LINE_AMOUNT_LIMIT_EXCEEDED"
-        );
+      // Exact HALF_UP money rounding. Avoid unsafe intermediate Number multiplication.
+      const scale = BigInt(QUANTITY_SCALE);
+      const rawLineMinor = BigInt(priceMinor) * BigInt(quantityMinor);
+      const roundedLineMinor = (rawLineMinor + scale / BigInt(2)) / scale;
+      if (roundedLineMinor > BigInt(MAX_MONEY_MINOR)) {
+        throw new POSApiError("Line amount limit exceeded.", 400, "LINE_AMOUNT_LIMIT_EXCEEDED");
       }
-
-      const originalLineMinor = Math.round(rawLineMinor / QUANTITY_SCALE);
+      const originalLineMinor = Number(roundedLineMinor);
       const custom = item.customLineTotal;
       if (custom !== undefined && !validMoney(custom)) {
         throw new POSApiError("စိတ်ကြိုက်ရောင်းဈေး မှားနေပါသည်။", 400, "INVALID_CUSTOM_PRICE", { productId });
       }
       const lineMinor = custom === undefined ? originalLineMinor : moneyToMinor(custom);
       const priceOverride = lineMinor !== originalLineMinor;
+      // Pyi has proportional pricing only; do not extend custom-price permission.
+      if (priceOverride && isPyi) {
+        throw new POSApiError("ပြည်ယူနစ်အတွက် စိတ်ကြိုက်ရောင်းဈေး ပြောင်းလဲ၍မရပါ။", 400, "INVALID_CUSTOM_PRICE", { productId });
+      }
       if (priceOverride && !CUSTOM_PRICE_ENABLED) {
         throw new POSApiError(
           "စိတ်ကြိုက်ရောင်းဈေးအတွက် Spring Boot API ကို အရင်ပြင်ဆင်ပေးပါ။",
@@ -445,7 +434,7 @@ export async function POST(request: Request) {
           saleQuantity: qty,
 
           saleKyattha: isViss
-            ? quantityMinor
+            ? toKyattha(qty)
             : undefined,
 
           originalUnitPrice: product.price,
@@ -480,8 +469,8 @@ export async function POST(request: Request) {
         price: product.price,
 
         // This flag is NOT authorization. Spring must verify the JWT actor.
-        ...(CUSTOM_PRICE_ENABLED ? {
-          saleUnit: saleUnit === "kyattha" ? "KYATTHA" : "STOCK",
+        ...((CUSTOM_PRICE_ENABLED || fractionalPyi) ? {
+          saleUnit: saleUnit === "kyattha" ? "KYATTHA" : saleUnit === "cup" ? "CUP" : "STOCK",
           saleQuantity,
           ...(priceOverride ? { customLineTotal: moneyFromMinor(lineMinor), priceOverride: true } : {}),
         } : {}),
@@ -720,9 +709,7 @@ export async function POST(request: Request) {
 
     if (
       receipt.grandTotal == null ||
-      !Number.isFinite(
-        Number(receipt.grandTotal)
-      ) ||
+      !validMoney(Number(receipt.grandTotal), true) ||
       moneyToMinor(
         Number(receipt.grandTotal)
       ) !== subtotalMinor

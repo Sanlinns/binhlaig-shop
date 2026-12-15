@@ -5,18 +5,15 @@ import {
   useMemo,
   useRef,
   useState,
-  type FormEvent,
 } from "react";
 
 import Link from "next/link";
 import CreateSupplierDialog from "./CreateSupplierDialog";
-import CreateProductDialog from "./CreateProductDialog";
 
 import { useRouter } from "next/navigation";
 
 import {
   Search,
-  ScanLine,
   Package,
   ShoppingBag,
   Trash2,
@@ -41,6 +38,7 @@ import {
 
 import type {
   Product,
+  ProductMaster,
   Supplier,
   Purchase,
   DraftRequest,
@@ -49,6 +47,7 @@ import type {
 import {
   money,
   readQuantity,
+  getPurchaseQuantityPrecision,
   calculatePurchasePrice,
   type CalculationItem,
   calculatePurchaseTotal,
@@ -76,9 +75,16 @@ type Props = {
 type PriceMode = "unit" | "total";
 
 type ShopProduct = Product & {
+  productMasterId?: number | null;
+  // Local-only snapshot for a master with no persisted product yet.
+  pendingMaster?: ProductMaster;
   category?: string | null;
   unitCost?: number | null;
+  // Optional metadata returned by the authenticated products API.
+  quantityPolicy?: { fractionalPyiEnabled?: boolean; cupsPerPyi?: number };
 };
+
+type PendingProductCreate = { master: ProductMaster; sku: string; barcode: string };
 
 type PurchaseLine = {
   lineId: number;
@@ -107,19 +113,62 @@ const PAGE_SIZE = 24;
 
 const MAX_ITEMS = 100;
 
-const CATEGORY_LABELS: Record<string, string> = {
-  ALL: "အားလုံး",
-  FOOD: "စားသောက်ကုန်",
-  VEGETABLE: "ဟင်းသီးဟင်းရွက်",
-  FRESH_FRUIT: "သစ်သီးဝလံ",
-  MEAT: "အသား",
-  FISH: "ငါး",
-  DRINK: "အချိုရည်",
-  SNACK: "မုန့်မျိုးစုံ",
-  HOUSEHOLD: "အိမ်သုံးပစ္စည်း",
-  BARCODE_PRODUCT: "Barcode ပစ္စည်း",
-  OTHER: "အခြား",
-};
+// Enable only after zero-price products are rejected by the backend POS
+// until a selling price is explicitly set. This is not a security control.
+const PENDING_PRICE_ENABLED = process.env.NEXT_PUBLIC_PURCHASE_PENDING_PRICE_ENABLED === "true";
+
+function isMaster(value: unknown): value is ProductMaster {
+  if (!value || typeof value !== "object") return false;
+  const m = value as ProductMaster;
+  return Number.isSafeInteger(m.id) && m.id > 0 &&
+    Number.isSafeInteger(m.categoryId) && m.categoryId > 0 &&
+    typeof m.productName === "string" && !!m.productName.trim() &&
+    typeof m.unit === "string" && !!m.unit.trim() &&
+    typeof m.categoryCode === "string" && !!m.categoryCode.trim() &&
+    typeof m.categoryName === "string" &&
+    ["FOOD", "DRINK", "SNACK", "OTHER"].includes(m.productType) &&
+    (m.imagePath == null || typeof m.imagePath === "string") && m.active === true;
+}
+
+function masterMatches(master: ProductMaster, products: ShopProduct[]) {
+  return products.filter(product => product.productMasterId === master.id);
+}
+
+// Negative IDs are local cart keys only; never send them to Spring Boot.
+function pendingProduct(master: ProductMaster): ShopProduct {
+  return {
+    id: -master.id, productMasterId: master.id, pendingMaster: master,
+    name: master.productName, sku: "", barcode: "", unit: master.unit,
+    category: master.categoryCode, stock: 0, available: false,
+    price: 0, image: null, quantityPolicy: { fractionalPyiEnabled: false },
+  };
+}
+
+function createPendingIdentity(master: ProductMaster): PendingProductCreate {
+  const sku = `SKU-${crypto.randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase()}`;
+  const digits = "20" + Array.from(crypto.getRandomValues(new Uint32Array(10)), n => n % 10).join("");
+  const sum = [...digits].reduce((total, digit, i) => total + Number(digit) * (i % 2 === 0 ? 1 : 3), 0);
+  return { master, sku, barcode: digits + ((10 - sum % 10) % 10) };
+}
+
+function findCreatedProduct(attempt: PendingProductCreate, catalog: ShopProduct[]): ShopProduct | null {
+  const matches = catalog.filter(p => p.sku === attempt.sku);
+  if (matches.length !== 1) return null;
+  const product = matches[0];
+  return compatibleMasterProduct(attempt.master, product) &&
+    product.barcode === attempt.barcode && product.name === attempt.master.productName &&
+    product.stock === 0 && product.price === 0 ? product : null;
+}
+
+function catalogHasMasterLinks(products: ShopProduct[]) {
+  return products.every(product => product.productMasterId === null ||
+    (Number.isSafeInteger(product.productMasterId) && Number(product.productMasterId) > 0));
+}
+
+function compatibleMasterProduct(master: ProductMaster, product: ShopProduct) {
+  return product.productMasterId === master.id && product.unit.trim() === master.unit.trim() &&
+    product.category === master.categoryCode;
+}
 
 /* ========================================
    UNIT HELPERS
@@ -135,6 +184,33 @@ function isDecimalUnit(unit: string) {
   return /^(ပိဿာ|ပိသာ|viss|kg|ကီလိုဂရမ်)$/iu.test(
     unit.trim()
   );
+}
+
+function isPyiUnit(unit: string) {
+  return /^(ပြည်|pyi)$/iu.test(unit.trim());
+}
+
+// Checkout capability alone does not prove the purchase schema is ready.
+// This is a UI release gate, not authorization; the backend validates mutations.
+const PURCHASE_PYI_ENABLED =
+  process.env.NEXT_PUBLIC_PURCHASE_PYI_ENABLED === "true";
+
+function purchasePrecision(product: ShopProduct) {
+  return getPurchaseQuantityPrecision(
+    product.unit,
+    PURCHASE_PYI_ENABLED &&
+      product.quantityPolicy?.fractionalPyiEnabled === true
+  );
+}
+
+function allowsDecimalPurchase(product: ShopProduct) {
+  return isDecimalUnit(product.unit) || purchasePrecision(product) === 3;
+}
+
+function purchaseQuantityStep(product: ShopProduct) {
+  return purchasePrecision(product) === 3
+    ? "0.001"
+    : allowsDecimalPurchase(product) ? "0.01" : "1";
 }
 
 function readWholeNumber(
@@ -192,7 +268,8 @@ function getQuantity(
   }
 
   const quantity = readQuantity(
-    item.quantity
+    item.quantity,
+    purchasePrecision(item.product)
   );
 
   if (quantity === null) {
@@ -200,7 +277,7 @@ function getQuantity(
   }
 
   if (
-    !isDecimalUnit(unit) &&
+    !allowsDecimalPurchase(item.product) &&
     !Number.isInteger(quantity)
   ) {
     return null;
@@ -226,7 +303,8 @@ function getLineCalculation(
   return calculatePurchasePrice(
     String(quantity),
     item.price,
-    item.priceMode
+    item.priceMode,
+    purchasePrecision(item.product)
   );
 }
 
@@ -251,7 +329,7 @@ function readProducts(
     );
   }
 
-  return data.filter(
+  const rows = data.filter(
     (product): product is ShopProduct =>
       product &&
       Number.isSafeInteger(product.id) &&
@@ -259,6 +337,8 @@ function readProducts(
       typeof product.name === "string" &&
       typeof product.unit === "string"
   );
+  if (rows.length !== data.length) throw new Error("Product Catalog အချက်အလက် မပြည့်စုံပါ။");
+  return rows;
 }
 
 /* ========================================
@@ -420,8 +500,13 @@ export default function CreatePurchasePage({
   const [query, setQuery] =
     useState("");
 
-  const [category, setCategory] =
-    useState("ALL");
+  const [masters, setMasters] = useState<ProductMaster[]>([]);
+  const [masterPages, setMasterPages] = useState(0);
+  const [masterLoading, setMasterLoading] = useState(true);
+  const [masterError, setMasterError] = useState("");
+  const [selectedMaster, setSelectedMaster] = useState<ProductMaster | null>(null);
+  const [resolving, setResolving] = useState(false);
+  const resolvingRef = useRef(false);
 
   const [page, setPage] =
     useState(1);
@@ -432,8 +517,6 @@ export default function CreatePurchasePage({
   const [supplierDialogOpen, setSupplierDialogOpen] =
     useState(false);
 
-  const [productDialogOpen, setProductDialogOpen] =
-    useState(false);
 
   const [purchaseDate, setPurchaseDate] =
     useState("");
@@ -506,11 +589,11 @@ export default function CreatePurchasePage({
 
   const savingRef = useRef(false);
 
-  const requestRef =
-    useRef<DraftRequest | null>(null);
-
-  const searchRef =
-    useRef<HTMLInputElement>(null);
+  const requestRef = useRef<DraftRequest | null>(null);
+  // Preserve the SKU of an ambiguous product creation until read-only recovery.
+  const pendingCreateRef = useRef<PendingProductCreate | null>(null);
+  const resolvedMastersRef = useRef(new Map<number, number>());
+  const [recoveringProduct, setRecoveringProduct] = useState(false);
 
   const locked =
     busy ||
@@ -591,7 +674,7 @@ export default function CreatePurchasePage({
     function refreshMasterData() {
       if (
         document.visibilityState !== "visible" ||
-        locked || loading || supplierDialogOpen || productDialogOpen ||
+        locked || loading || resolving || supplierDialogOpen ||
         selectedProduct !== null
       ) return;
 
@@ -602,7 +685,7 @@ export default function CreatePurchasePage({
     return () => {
       document.removeEventListener("visibilitychange", refreshMasterData);
     };
-  }, [locked, loading, supplierDialogOpen, productDialogOpen, selectedProduct]);
+  }, [locked, loading, resolving, supplierDialogOpen, selectedProduct]);
 
   /* ======================================
      QUICK CREATE SUPPLIER CALLBACK
@@ -662,79 +745,61 @@ export default function CreatePurchasePage({
     savedId,
   ]);
 
-  /* ======================================
-     PRODUCT CATEGORIES
-  ====================================== */
+  /* MASTER CATALOG — server-side search and pagination. */
+  useEffect(() => {
+    const controller = new AbortController();
+    let live = true;
+    setMasterLoading(true);
+    setMasterError("");
+    setMasters([]);
+    const timer = window.setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ active: "true", page: String(page - 1), size: String(PAGE_SIZE), search: query.trim() });
+        const response = await fetch(`/api/product-masters?${params}`, { credentials: "same-origin", cache: "no-store", signal: controller.signal });
+        const data = await response.json().catch(() => null);
+        if (!response.ok) throw new Error(data?.message || `Master API HTTP ${response.status}`);
+        if (!data || !Array.isArray(data.content) || !data.content.every(isMaster) || !Number.isSafeInteger(data.totalPages) || data.totalPages < 0) throw new Error("Product Master API response မမှန်ပါ။");
+        if (!live) return;
+        setMasterPages(data.totalPages);
+        if (page > Math.max(1, data.totalPages)) { setPage(Math.max(1, data.totalPages)); return; }
+        setMasters(data.content);
+      } catch (err) {
+        if (live && !controller.signal.aborted) { setMasterPages(0); setMasterError(err instanceof Error ? err.message : "Product Master ဖတ်၍ မရပါ။"); }
+      } finally { if (live) setMasterLoading(false); }
+    }, 200);
+    return () => { live = false; window.clearTimeout(timer); controller.abort(); };
+  }, [query, page, reload]);
 
-  const categories = useMemo(() => {
-    const values = products.map(
-      (product) =>
-        product.category || "OTHER"
-    );
+  const masterLinksReady = catalogHasMasterLinks(products);
+  const masterBusy = locked || loading || masterLoading || resolving || !!loadError ||
+    supplierDialogOpen || selectedProduct !== null || items.length >= MAX_ITEMS;
+  const selectedMatches = selectedMaster ? masterMatches(selectedMaster, products) : [];
 
-    return [
-      "ALL",
-      ...Array.from(new Set(values)),
-    ];
-  }, [products]);
-
-  /* ======================================
-     PRODUCT FILTER
-  ====================================== */
-
-  const filteredProducts = useMemo(() => {
-    const text =
-      query.trim().toLowerCase();
-
-    return products.filter((product) => {
-      const categoryMatched =
-        category === "ALL" ||
-        (product.category || "OTHER") === category;
-
-      const searchMatched =
-        !text ||
-        [
-          product.name,
-          product.sku,
-          product.barcode,
-        ].some((value) =>
-          String(value ?? "")
-            .toLowerCase()
-            .includes(text)
-        );
-
-      return categoryMatched && searchMatched;
-    });
-  }, [
-    products,
-    query,
-    category,
-  ]);
-
-  /* ======================================
-     PAGINATION
-  ====================================== */
-
-  const totalPages = Math.max(
-    1,
-    Math.ceil(
-      filteredProducts.length / PAGE_SIZE
-    )
-  );
-
-  const currentPage = Math.min(
-    page,
-    totalPages
-  );
-
-  const start =
-    (currentPage - 1) * PAGE_SIZE;
-
-  const visibleProducts =
-    filteredProducts.slice(
-      start,
-      start + PAGE_SIZE
-    );
+  async function selectMaster(master: ProductMaster) {
+    if (masterBusy || resolvingRef.current) return;
+    resolvingRef.current = true;
+    setResolving(true);
+    setError("");
+    setSelectedMaster(null);
+    try {
+      // Re-read the catalog before deciding whether creation is necessary.
+      const latest = readProducts(await api<unknown>("products"));
+      if (!catalogHasMasterLinks(latest)) throw new Error("Product API မှ productMasterId မပါသေးပါ။ lib/pos/server.ts ကို update လုပ်ပါ။");
+      setProducts(latest);
+      const matches = masterMatches(master, latest);
+      if (matches.length === 1 && compatibleMasterProduct(master, matches[0])) {
+        openProduct(matches[0]);
+        return;
+      }
+      if (matches.length === 0) {
+        openProduct(pendingProduct(master));
+        return;
+      }
+      // Multiple variants or mismatched snapshots require explicit review.
+      setSelectedMaster(master);
+    } catch (err) { setError(err instanceof Error ? err.message : "Product စစ်ဆေး၍ မရပါ။"); }
+    finally { resolvingRef.current = false; setResolving(false); }
+  }
 
   /* ======================================
      PURCHASE SUMMARY
@@ -748,13 +813,14 @@ export default function CreatePurchasePage({
       if (!result) return null;
 
       const quantity = String(result.quantity);
+      const quantityPrecision = purchasePrecision(item.product);
 
       // Keep the original entered total; never reconstruct it
       // from a rounded unit cost.
       lines.push(
         item.priceMode === "total"
-          ? { quantity, totalPrice: item.price.trim() }
-          : { quantity, unitCost: item.price.trim() }
+          ? { quantity, quantityPrecision, totalPrice: item.price.trim() }
+          : { quantity, quantityPrecision, unitCost: item.price.trim() }
       );
     }
 
@@ -846,23 +912,6 @@ export default function CreatePurchasePage({
   /* ======================================
      QUICK CREATE PRODUCT CALLBACK
   ====================================== */
-
-  function handleProductCreated(product: Product) {
-    setProducts((previous) => [
-      product,
-      ...previous.filter((item) => item.id !== product.id),
-    ]);
-
-    setQuery("");
-    setCategory("ALL");
-    setPage(1);
-    setProductDialogOpen(false);
-    setError("");
-
-    // Use the actual persisted product returned by the API.
-    // The existing purchase dialog handles quantity and price.
-    openProduct(product);
-  }
 
   /* ======================================
      EDIT PRODUCT
@@ -1021,46 +1070,6 @@ export default function CreatePurchasePage({
   }
 
   /* ======================================
-     BARCODE SEARCH
-  ====================================== */
-
-  function handleBarcode(
-    event: FormEvent<HTMLFormElement>
-  ) {
-    event.preventDefault();
-
-    if (locked || loading) return;
-
-    const text = query.trim();
-
-    if (!text) return;
-
-    const matched = products.filter(
-      (product) =>
-        product.barcode === text ||
-        String(product.sku ?? "")
-          .toLowerCase() ===
-          text.toLowerCase()
-    );
-
-    if (matched.length !== 1) {
-      setError(
-        matched.length > 1
-          ? "Barcode တူညီသော ပစ္စည်းများ ရှိနေပါသည်။"
-          : "Barcode နှင့် ကိုက်ညီသော ပစ္စည်း မတွေ့ပါ။"
-      );
-
-      return;
-    }
-
-    openProduct(matched[0]);
-
-    setQuery("");
-
-    setPage(1);
-  }
-
-  /* ======================================
      REMOVE PURCHASE ITEM
   ====================================== */
 
@@ -1104,8 +1113,7 @@ export default function CreatePurchasePage({
      CREATE PURCHASE PAYLOAD
   ====================================== */
 
-  function createPayload():
-    DraftRequest | null {
+  function createPayload(): DraftRequest | null {
     if (!purchaseDate) {
       setError(
         "ဝယ်ယူမည့် ရက်စွဲ ရွေးချယ်ပါ။"
@@ -1163,6 +1171,17 @@ export default function CreatePurchasePage({
         return null;
       }
 
+      // Recheck the latest loaded product before creating a new draft.
+      // Do not rebuild a retained request during an uncertain retry.
+      if (isPyiUnit(item.product.unit) && !Number.isInteger(calculation.quantity)) {
+        const currentProduct = products.find(product => product.id === item.product.id);
+        if (!currentProduct || !isPyiUnit(currentProduct.unit) ||
+            purchasePrecision(currentProduct) !== 3) {
+          setError(`${item.product.name} အတွက် ပြည်ယူနစ် ဒသမဝယ်ယူမှုကို အတည်မပြုနိုင်ပါ။ Product List ကို ပြန်စစ်ဆေးပါ။`);
+          return null;
+        }
+      }
+
       const base = {
         productId: item.product.id,
         quantity: calculation.quantity,
@@ -1215,125 +1234,144 @@ export default function CreatePurchasePage({
      SAVE PURCHASE
   ====================================== */
 
-  async function savePurchase() {
-    if (
-      savingRef.current ||
-      savedId !== null ||
-      supplierDialogOpen ||
-      productDialogOpen ||
-      selectedProduct !== null
-    ) {
-      return;
-    }
-
-    if (
-      !uncertain &&
-      (loading || loadError)
-    ) {
-      return;
-    }
-
-    setError("");
-
-    let payload = requestRef.current;
-
-    if (!payload) {
-      try {
-        payload = createPayload();
-      } catch {
-        setError(
-          "Purchase Request တည်ဆောက်၍ မရပါ။ HTTPS သို့မဟုတ် localhost ဖြင့် အသုံးပြုပါ။"
-        );
-
-        return;
+  async function resolveDraftProducts(draft: DraftRequest): Promise<DraftRequest> {
+    let catalog = readProducts(await api<unknown>("products"));
+    if (!catalogHasMasterLinks(catalog)) throw new Error("Product API မှ productMasterId မပါသေးပါ။");
+    const pending = pendingCreateRef.current;
+    if (pending) {
+      const recovered = findCreatedProduct(pending, catalog);
+      if (!recovered) {
+        throw new Error(`Product Create အခြေအနေ မသေချာပါ။ SKU: ${pending.sku} — Product List တွင် စစ်ဆေးပါ။ Product အသစ် ထပ်မဖန်တီးပါနှင့်။`);
       }
-
-      if (!payload) return;
-
-      if (
-        !window.confirm(
-          `စုစုပေါင်း ${money(
-            payload.expectedGrandTotal
-          )} တန်ဖိုးရှိ ဝယ်ယူစာရင်းကို သိမ်းမည်လား။`
-        )
-      ) {
-        return;
-      }
-
-      requestRef.current = payload;
+      resolvedMastersRef.current.set(pending.master.id, recovered.id);
+      pendingCreateRef.current = null;
+      setRecoveringProduct(false);
     }
 
-    savingRef.current = true;
-
-    setBusy(true);
-
-    try {
-      const result = await api<
-        Purchase | {
-          purchase: Purchase;
+    // Read all targets and validate before performing any create mutation.
+    const targets = new Map<number, ShopProduct>();
+    for (const line of items) {
+      const local = line.product;
+      const master = local.pendingMaster;
+      if (local.id > 0) {
+        const current = catalog.find(p => p.id === local.id);
+        if (!current || current.unit !== local.unit || current.productMasterId !== local.productMasterId ||
+            (isPyiUnit(local.unit) && !Number.isInteger(getQuantity(line)) && purchasePrecision(current) !== 3)) {
+          throw new Error(`${local.name} — Product / Unit / Quantity Policy ပြောင်းလဲထားပါသည်။ ပြန်ရွေးပါ။`);
         }
-      >(
-        "purchases",
-        payload
-      );
-
-      const purchase =
-        "purchase" in result
-          ? result.purchase
-          : result;
-
-      if (
-        !purchase ||
-        !Number.isSafeInteger(purchase.id) ||
-        purchase.id <= 0 ||
-        purchase.status !== "DRAFT"
-      ) {
-        throw new PurchaseError(
-          "ဝယ်ယူစာရင်း သိမ်းဆည်းမှုကို အတည်မပြုနိုင်ပါ။",
-          true,
-          502
-        );
+        targets.set(local.id, current);
+        continue;
       }
+      if (!master || local.id !== -master.id) throw new Error("Local Product Master အချက်အလက် မမှန်ပါ။");
+      if (targets.has(local.id)) continue;
+      const matches = masterMatches(master, catalog);
+      const known = resolvedMastersRef.current.get(master.id);
+      const match = known === undefined ? (matches.length === 1 ? matches[0] : undefined) : matches.find(p => p.id === known);
+      if (match && compatibleMasterProduct(master, match)) {
+        targets.set(local.id, match);
+      } else if (matches.length || known !== undefined) {
+        throw new Error(`${master.productName} — Product Variant ပြောင်းလဲနေပါသည်။ Cart မှ ဖယ်ပြီး ပြန်ရွေးပါ။`);
+      } else if (!PENDING_PRICE_ENABLED) {
+        throw new Error("ဝယ်ယူစာရင်းထည့်နိုင်ပါသည်။ သို့သော် Save ချိန်တွင် Product အသစ်ဖန်တီးရန် Backend POS zero-price guard ကို အတည်ပြုပြီး NEXT_PUBLIC_PURCHASE_PENDING_PRICE_ENABLED=true ထားရန် လိုပါသည်။");
+      }
+    }
 
+    for (const line of items) {
+      const local = line.product;
+      if (targets.has(local.id)) continue;
+      const master = local.pendingMaster;
+      if (!master || local.id !== -master.id) throw new Error("Product Master မမှန်ပါ။");
+      // Recheck the authenticated catalog immediately before creating a product.
+      catalog = readProducts(await api<unknown>("products"));
+      if (!catalogHasMasterLinks(catalog)) throw new Error("Product Master Link မပြည့်စုံပါ။");
+      const matches = masterMatches(master, catalog);
+      if (matches.length) {
+        if (matches.length !== 1 || !compatibleMasterProduct(master, matches[0])) throw new Error(`${master.productName} — Product Variant ကို ပြန်ရွေးပါ။`);
+        targets.set(local.id, matches[0]);
+        continue;
+      }
+      const attempt = createPendingIdentity(master);
+      const body = new FormData();
+      for (const [key, value] of Object.entries({
+        sku: attempt.sku, barcode: attempt.barcode, product_name: master.productName,
+        productMasterId: String(master.id), unit: master.unit, category: master.categoryCode,
+        product_type: master.productType, product_price: "0", product_quantity_amount: "0",
+        product_discount: "0", note: "",
+      })) body.set(key, value);
+      // Set BEFORE the mutation. A lost response must not create another SKU.
+      pendingCreateRef.current = attempt;
+      const response = await fetch("/api/products", { method: "POST", body, credentials: "same-origin", cache: "no-store", redirect: "error" });
+      const data = await response.json().catch(() => null);
+      if (!response.ok) {
+        if (data?.ok === false && data.uncertain === false && [400,401,403,404,405,409,413,415,422].includes(response.status)) {
+          pendingCreateRef.current = null;
+        }
+        throw new Error(typeof data?.message === "string" ? data.message : `Product Create HTTP ${response.status}`);
+      }
+      if (data?.ok !== true || !Number.isSafeInteger(data?.product?.id) || data.product.id <= 0 || data.product.productMasterId !== master.id) {
+        throw new Error("Product Create Response အတည်မပြုနိုင်ပါ။");
+      }
+      catalog = readProducts(await api<unknown>("products"));
+      const created = findCreatedProduct(attempt, catalog);
+      if (!created || created.id !== data.product.id) throw new Error("Product Catalog မှ Create Result အတည်မပြုနိုင်ပါ။");
+      resolvedMastersRef.current.set(master.id, created.id);
+      pendingCreateRef.current = null;
+      targets.set(local.id, created);
+      setProducts(catalog);
+    }
+    const resolved = draft.items.map(item => {
+      const target = targets.get(item.productId);
+      if (!target || !Number.isSafeInteger(target.id) || target.id <= 0 || target.unit !== item.purchaseUnit) {
+        throw new Error("Purchase Product ID အတည်မပြုနိုင်ပါ။");
+      }
+      return { ...item, productId: target.id };
+    });
+    return { ...draft, items: resolved };
+  }
+
+  async function savePurchase() {
+    if (savingRef.current || savedId !== null || supplierDialogOpen || selectedProduct !== null || resolvingRef.current) return;
+    if (!uncertain && (loading || loadError)) return;
+    setError("");
+    let payload = requestRef.current;
+    let draft: DraftRequest | null = null;
+    if (!payload) {
+      try { draft = createPayload(); }
+      catch { setError("Purchase Request တည်ဆောက်၍ မရပါ။ HTTPS သို့မဟုတ် localhost ဖြင့် အသုံးပြုပါ။"); return; }
+      if (!draft) return;
+      if (!pendingCreateRef.current && !window.confirm(`စုစုပေါင်း ${money(draft.expectedGrandTotal)} တန်ဖိုးရှိ ဝယ်ယူစာရင်းကို သိမ်းမည်လား။`)) return;
+    }
+    savingRef.current = true;
+    setBusy(true);
+    try {
+      if (!payload) {
+        if (!draft) throw new Error("Purchase Draft မရှိပါ။");
+        payload = await resolveDraftProducts(draft);
+        requestRef.current = payload;
+      }
+      const result = await api<Purchase | { purchase: Purchase }>("purchases", payload);
+      const purchase = result && "purchase" in result ? result.purchase : result;
+      if (!purchase || !Number.isSafeInteger(purchase.id) || purchase.id <= 0 || purchase.status !== "DRAFT") {
+        throw new PurchaseError("ဝယ်ယူစာရင်း သိမ်းဆည်းမှုကို အတည်မပြုနိုင်ပါ။", true, 502);
+      }
       setSavedId(purchase.id);
-
       setUncertain(false);
-
+      setRecoveringProduct(false);
       requestRef.current = null;
-
-      router.replace(
-        `/dashboard/purchases/${purchase.id}`
-      );
-
+      router.replace(`/dashboard/purchases/${purchase.id}`);
     } catch (err) {
-      const unknown =
-        uncertain ||
-        !(err instanceof PurchaseError) ||
-        err.uncertain;
-
-      setUncertain(unknown);
-
-      if (!unknown) {
-        requestRef.current = null;
-      }
-
-      setError(
-        [
-          err instanceof Error
-            ? err.message
-            : "ဝယ်ယူစာရင်း သိမ်း၍ မရပါ။",
-
-          unknown
-            ? `Request ID: ${payload.requestId}`
-            : "",
-        ]
-          .filter(Boolean)
-          .join("\n")
-      );
-
+      const productUnknown = pendingCreateRef.current !== null;
+      const draftUnknown = requestRef.current !== null && (uncertain || !(err instanceof PurchaseError) || err.uncertain);
+      setRecoveringProduct(productUnknown);
+      setUncertain(productUnknown || draftUnknown);
+      if (!draftUnknown) requestRef.current = null;
+      setError([
+        err instanceof Error ? err.message : "ဝယ်ယူစာရင်း သိမ်း၍ မရပါ။",
+        productUnknown ? `SKU: ${pendingCreateRef.current?.sku} — Product List စစ်ဆေးပြီးမှ Retry လုပ်ပါ။` : "",
+        draftUnknown && payload ? `Request ID: ${payload.requestId}` : "",
+      ].filter(Boolean).join("\n"));
     } finally {
       savingRef.current = false;
-
       setBusy(false);
     }
   }
@@ -1389,10 +1427,9 @@ export default function CreatePurchasePage({
             </p>
 
             <p className="text-xs leading-relaxed">
-              Request အသစ် မပြုလုပ်ပါနှင့်။
-              Page ကို Reload သို့မဟုတ် ပိတ်ခြင်း
-              မလုပ်ပါနှင့်။ မူလ Request ID ဖြင့်သာ
-              ပြန်လည်စမ်းသပ်ပါ။
+              {recoveringProduct
+                ? "Product Create အခြေအနေကို မူလ SKU ဖြင့် စစ်ဆေးပါမည်။ Product အသစ် ထပ်မဖန်တီးပါနှင့်။ Page မပိတ်ပါနှင့်။"
+                : "Request အသစ် မပြုလုပ်ပါနှင့်။ Page ကို Reload သို့မဟုတ် ပိတ်ခြင်း မလုပ်ပါနှင့်။ မူလ Request ID ဖြင့်သာ ပြန်လည်စမ်းသပ်ပါ။"}
             </p>
           </div>
         </div>
@@ -1444,7 +1481,7 @@ export default function CreatePurchasePage({
               <select
                 id="purchase-supplier"
                 value={supplierId}
-                disabled={locked || loading || supplierDialogOpen || productDialogOpen}
+                disabled={locked || loading || supplierDialogOpen}
                 onChange={(event) => setSupplierId(event.target.value)}
                 className={`${input} min-w-0 flex-1 dark:bg-neutral-900`}
               >
@@ -1457,7 +1494,7 @@ export default function CreatePurchasePage({
               </select>
               <button
                 type="button"
-                disabled={locked || loading || supplierDialogOpen || productDialogOpen || selectedProduct !== null}
+                disabled={locked || loading || supplierDialogOpen || selectedProduct !== null}
                 onClick={() => setSupplierDialogOpen(true)}
                 aria-label="Create new supplier"
                 title="Supplier အသစ်"
@@ -1542,373 +1579,43 @@ export default function CreatePurchasePage({
         "
       >
 
-        {/* =================================
-            PRODUCT CATALOG
-        ================================= */}
-
-        <section
-          className={`
-            ${panel}
-            min-w-0 space-y-3
-          `}
-        >
-
-          <div
-            className="
-              flex items-center
-              justify-between gap-2
-            "
-          >
-            <h2 className="text-sm font-semibold">
-              Select Products
-            </h2>
-
-            <div className="flex flex-wrap items-center justify-end gap-2">
-              <span className="text-xs text-neutral-500">
-                {filteredProducts.length} Items
-              </span>
-              <button
-                type="button"
-                disabled={
-                  locked || loading || supplierDialogOpen ||
-                  productDialogOpen || selectedProduct !== null ||
-                  items.length >= MAX_ITEMS
-                }
-                onClick={() => setProductDialogOpen(true)}
-                className={`${primary} min-h-11 gap-1.5 px-3 touch-manipulation`}
-                aria-label="Create new product"
-              >
-                <Plus size={17} />
-                ပစ္စည်းအသစ်
-              </button>
-            </div>
+        {/* MASTER-FIRST PURCHASE CATALOG */}
+        <section className={`${panel} min-w-0 space-y-3`}>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div><h2 className="text-sm font-semibold">Product Master</h2>
+              <p className="mt-1 text-xs text-neutral-500">Master မှ ရွေးချယ်ပြီး ဝယ်ယူစာရင်းသွင်းပါ။</p></div>
+            <button type="button" disabled={masterBusy} className={button} onClick={() => {setSelectedMaster(null); setReload(v => v + 1);}}><RefreshCw size={16}/> Refresh</button>
           </div>
-
-          {/* SEARCH */}
-
-          <form
-            onSubmit={handleBarcode}
-            className="flex gap-2"
-          >
-            <div className="relative min-w-0 flex-1">
-
-              <Search
-                size={17}
-                className="
-                  absolute left-3 top-1/2
-                  -translate-y-1/2
-                  text-neutral-400
-                "
-              />
-
-              <input
-                ref={searchRef}
-                value={query}
-                disabled={locked || loading}
-                autoComplete="off"
-                placeholder="Product / SKU / Barcode"
-                onChange={(event) => {
-                  setQuery(event.target.value);
-
-                  setPage(1);
-                }}
-                className={`${input} pl-10 pr-8`}
-              />
-
-              {query && !locked && (
-                <button
-                  type="button"
-                  aria-label="Clear search"
-                  onClick={() => {
-                    setQuery("");
-
-                    setPage(1);
-                  }}
-                  className="
-                    absolute right-2 top-1/2
-                    -translate-y-1/2
-                    p-1 text-neutral-400
-                  "
-                >
-                  <X size={16} />
-                </button>
-              )}
-            </div>
-
-            <button
-              type="submit"
-              disabled={locked || loading}
-              aria-label="Search barcode"
-              className={primary}
-            >
-              <ScanLine size={19} />
-            </button>
-
-            <button
-              type="button"
-              disabled={locked || loading}
-              aria-label="Refresh products"
-              onClick={() => {
-                setReload(
-                  (value) => value + 1
-                );
-              }}
-              className={button}
-            >
-              <RefreshCw
-                size={17}
-                className={
-                  loading ? "animate-spin" : ""
-                }
-              />
-            </button>
-          </form>
-
-          {/* =================================
-              CATEGORY FILTER
-          ================================= */}
-
-          <div
-            className="
-              flex gap-2 overflow-x-auto
-              pb-2
-            "
-          >
-            {categories.map((value) => (
-              <button
-                key={value}
-                type="button"
-                disabled={locked}
-                onClick={() => {
-                  setCategory(value);
-
-                  setPage(1);
-                }}
-                className={`
-                  shrink-0 rounded-lg
-                  px-3 py-2
-                  text-xs font-medium
-                  transition-colors
-                  ${
-                    category === value
-                      ? "bg-blue-600 text-white"
-                      : `
-                        bg-neutral-100
-                        text-neutral-600
-                        dark:bg-white/5
-                        dark:text-neutral-300
-                      `
-                  }
-                `}
-              >
-                {CATEGORY_LABELS[value] ||
-                  value}
-              </button>
-            ))}
+          <div className="relative"><Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400"/>
+            <input aria-label="Search Product Master" value={query} maxLength={255} disabled={locked || resolving} placeholder="Product Master / Name" className={`${input} pl-10`} onChange={e => {setQuery(e.target.value); setPage(1); setSelectedMaster(null);}}/>
           </div>
-
-          {/* LOADING */}
-
-          {loading && (
-            <div
-              role="status"
-              className="
-                flex flex-col items-center
-                gap-3 py-14
-              "
-            >
-              <Loader2
-                className="
-                  size-8 animate-spin
-                  text-blue-600
-                "
-              />
-
-              <p className="text-sm text-neutral-500">
-                Loading Products...
-              </p>
-            </div>
-          )}
-
-          {/* =================================
-              PRODUCT GRID
-          ================================= */}
-
-          {!loading && (
-            <div
-              className="
-                grid grid-cols-2 gap-2
-                sm:grid-cols-3
-                md:grid-cols-4
-                lg:grid-cols-3
-                xl:grid-cols-5
-                2xl:grid-cols-7
-              "
-            >
-              {visibleProducts.map((product) => {
-                const selectedCount =
-                  items.filter(
-                    (item) =>
-                      item.product.id === product.id
-                  ).length;
-
-                return (
-                  <button
-                    key={product.id}
-                    type="button"
-                    disabled={locked || Boolean(loadError)}
-                    onClick={() => {
-                      openProduct(product);
-                    }}
-                    className={`
-                      group relative flex
-                      min-w-0 flex-col
-                      items-center gap-2
-                      rounded-xl p-2
-                      text-center
-                      touch-manipulation
-                      transition-all
-                      active:scale-95
-                      disabled:opacity-40
-                      ring-1
-
-                      ${
-                        selectedCount
-                          ? `
-                            bg-blue-500/10
-                            ring-blue-500/50
-                            shadow-[0_0_20px_rgba(59,130,246,0.25)]
-                          `
-                          : `
-                            bg-white
-                            ring-neutral-200
-                            dark:bg-neutral-950
-                            dark:ring-white/10
-                            hover:ring-blue-500/60
-                            hover:shadow-[0_0_20px_rgba(59,130,246,0.2)]
-                          `
-                      }
-                    `}
-                  >
-                    <ProductImage
-                      product={product}
-                    />
-
-                    <h3
-                      className="
-                        line-clamp-2 min-h-8
-                        text-xs font-semibold
-                      "
-                    >
-                      {product.name}
-                    </h3>
-
-                    <p
-                      className="
-                        text-[10px]
-                        text-neutral-500
-                      "
-                    >
-                      Stock:{" "}
-                      {Number.isFinite(product.stock)
-                        ? product.stock
-                        : "—"}{" "}
-                      {product.unit}
-                    </p>
-
-                    <span
-                      className="
-                        flex items-center gap-1
-                        text-[10px]
-                        font-medium text-blue-600
-                        dark:text-blue-400
-                      "
-                    >
-                      <Plus size={13} />
-
-                      Purchase
-                    </span>
-
-                    {selectedCount > 0 && (
-                      <span
-                        className="
-                          absolute right-1.5 top-1.5
-                          rounded-md bg-blue-600
-                          px-1.5 py-0.5
-                          text-[10px] text-white
-                        "
-                      >
-                        {selectedCount}
-                      </span>
-                    )}
-                  </button>
-                );
+          <nav className="flex flex-wrap gap-3 text-xs font-medium text-blue-600 dark:text-blue-400">
+            <Link href="/dashboard/products/masters" target="_blank" rel="noopener noreferrer">Manage Masters ↗</Link>
+            <Link href="/dashboard/products/categories" target="_blank" rel="noopener noreferrer">Categories ↗</Link>
+          </nav>
+          <ErrorBox message={masterError}/>
+          {!loading && !masterLinksReady && <ErrorBox message="Product Catalog တွင် productMasterId မပါသေးပါ။ lib/pos/server.ts ကို update လုပ်ပြီးမှ ဆက်လုပ်ပါ။"/>}
+          {loading || masterLoading || resolving ? <div role="status" className="flex items-center justify-center gap-2 py-12 text-sm text-neutral-500"><Loader2 size={20} className="animate-spin"/> Loading master data...</div> : (
+            <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+              {masters.map(master => {
+                const matches = masterMatches(master, products);
+                return <button key={master.id} type="button" disabled={masterBusy || !masterLinksReady} onClick={() => void selectMaster(master)} className={`flex min-w-0 items-center gap-2 rounded-xl p-3 text-left ring-1 transition-colors disabled:opacity-40 ${selectedMaster?.id === master.id ? "bg-blue-500/10 ring-blue-500" : "ring-neutral-200 hover:bg-blue-500/5 dark:ring-white/10"}`}>
+                  <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-blue-500/10"><Package size={22} className="text-blue-600 dark:text-blue-400"/></div>
+                  <div className="min-w-0 flex-1"><p className="break-words text-sm font-semibold">{master.productName}</p><p className="mt-1 text-xs text-neutral-500">{master.unit} · {master.categoryName}</p><p className="mt-1 text-[10px] text-blue-600 dark:text-blue-400">{matches.length === 0 ? "New purchase item" : matches.length === 1 ? "Existing Product" : `${matches.length} variants`}</p></div><Plus size={16} className="shrink-0 text-blue-600"/>
+                </button>;
               })}
             </div>
           )}
-
-          {!loading &&
-            !visibleProducts.length && (
-              <div
-                className="
-                  flex flex-col items-center
-                  gap-3 py-12
-                  text-neutral-400
-                "
-              >
-                <Package size={40} />
-
-                <p className="text-sm">
-                  ကုန်ပစ္စည်း မတွေ့ပါ။
-                </p>
-              </div>
-            )}
-
-          {/* PAGINATION */}
-
-          {!loading &&
-            filteredProducts.length > 0 && (
-              <div
-                className="
-                  flex items-center
-                  justify-between gap-2
-                  border-t border-neutral-200
-                  pt-3 dark:border-white/10
-                "
-              >
-                <button
-                  type="button"
-                  disabled={
-                    locked ||
-                    currentPage <= 1
-                  }
-                  onClick={() => {
-                    setPage(currentPage - 1);
-                  }}
-                  className={button}
-                >
-                  <ChevronLeft size={18} />
-                </button>
-
-                <span className="text-xs tabular-nums">
-                  Page {currentPage} / {totalPages}
-                </span>
-
-                <button
-                  type="button"
-                  disabled={
-                    locked ||
-                    currentPage >= totalPages
-                  }
-                  onClick={() => {
-                    setPage(currentPage + 1);
-                  }}
-                  className={button}
-                >
-                  <ChevronRight size={18} />
-                </button>
-              </div>
-            )}
+          {!loading && !masterLoading && !masterError && !masters.length && <p className="py-8 text-center text-sm text-neutral-500">Product Master မတွေ့ပါ။</p>}
+          <div className="flex items-center justify-between gap-2">
+            <button type="button" className={button} disabled={masterBusy || page <= 1} onClick={() => {setSelectedMaster(null); setPage(v => v - 1);}}><ChevronLeft size={18}/></button>
+            <span className="text-xs tabular-nums">Page {masterPages ? page : 0} / {masterPages}</span>
+            <button type="button" className={button} disabled={masterBusy || page >= masterPages} onClick={() => {setSelectedMaster(null); setPage(v => v + 1);}}><ChevronRight size={18}/></button>
+          </div>
+          {selectedMaster && <section className="space-y-3 rounded-xl bg-blue-500/5 p-3 ring-1 ring-blue-500/20">
+            <div className="flex justify-between gap-2"><div><h3 className="text-sm font-semibold">{selectedMaster.productName}</h3><p className="text-xs text-neutral-500">{selectedMaster.unit} · {selectedMaster.categoryName}</p></div><button type="button" aria-label="Clear master" disabled={masterBusy} className={button} onClick={() => setSelectedMaster(null)}><X size={16}/></button></div>
+            {selectedMatches.length > 0 ? <div className="space-y-2"><p className="text-xs text-neutral-500">Master အောက်ရှိ Product ကို ရွေးပါ။ မကိုက်ညီသော ယူနစ် / Category ကို Product Management တွင် စစ်ဆေးပါ။</p>{selectedMatches.map(product => <button key={product.id} type="button" disabled={masterBusy || !compatibleMasterProduct(selectedMaster, product)} className={`${button} w-full justify-start text-left`} onClick={() => {setSelectedMaster(null); openProduct(product);}}><ProductImage product={product}/><span className="min-w-0 flex-1 break-words">{product.name}<span className="block text-xs font-normal text-neutral-500">{product.sku} · {product.unit} · Stock {product.stock}</span></span><Plus size={16}/></button>)}</div> : <button type="button" className={`${primary} w-full`} disabled={masterBusy} onClick={() => { const master = selectedMaster; setSelectedMaster(null); openProduct(pendingProduct(master)); }}><Plus size={17}/> ဝယ်ယူစာရင်းထည့်မည်</button>}
+          </section>}
         </section>
 
         {/* =================================
@@ -2260,6 +1967,11 @@ export default function CreatePurchasePage({
             </label>
 
             {/* SAVE BUTTON */}
+            {!PENDING_PRICE_ENABLED && items.some(item => item.product.pendingMaster) && (
+              <p className="text-xs text-amber-700 dark:text-amber-300">
+                Cart စာရင်းသွင်းနိုင်ပါသည်။ Product အသစ်ပါသော Draft ကို Save မလုပ်မီ Backend zero-price POS guard အတည်ပြုရန် လိုပါသည်။
+              </p>
+            )}
 
             {savedId !== null ? (
               <Link
@@ -2275,9 +1987,9 @@ export default function CreatePurchasePage({
                 type="button"
                 disabled={
                   busy ||
+                  resolving ||
                   supplierDialogOpen ||
-                  productDialogOpen ||
-                  selectedProduct !== null ||
+                              selectedProduct !== null ||
                   (
                     !uncertain &&
                     (
@@ -2307,7 +2019,7 @@ export default function CreatePurchasePage({
                 {busy
                   ? "Saving..."
                   : uncertain
-                    ? "Retry Same Request"
+                    ? (recoveringProduct ? "Check Product & Continue" : "Retry Same Request")
                     : "ဝယ်ယူစာရင်း သိမ်းမည်"}
               </button>
             )}
@@ -2319,7 +2031,7 @@ export default function CreatePurchasePage({
                 text-neutral-500
               "
             >
-              Draft သိမ်းထားချိန်တွင် Stock မတိုးသေးပါ။
+              Product အသစ်များကို Save နှိပ်မှ Opening Stock 0 ဖြင့် ဖန်တီးပါမည်။ Draft သိမ်းထားချိန်တွင် Stock မတိုးသေးပါ။
               Confirm Purchase လုပ်မှ Stock တိုးပါမည်။
             </p>
           </div>
@@ -2388,7 +2100,7 @@ export default function CreatePurchasePage({
                       text-neutral-500
                     "
                   >
-                    Purchase Product
+                    {selectedProduct.pendingMaster ? "Product Master · New purchase item" : "Purchase Product"}
                   </p>
                 </div>
               </div>
@@ -2426,11 +2138,11 @@ export default function CreatePurchasePage({
                 "
               >
                 <span className="text-xs text-neutral-500">
-                  လက်ရှိကုန်ပစ္စည်း လက်ကျန်
+                  {selectedProduct.pendingMaster ? "Product မဖန်တီးရသေးပါ" : "လက်ရှိကုန်ပစ္စည်း လက်ကျန်"}
                 </span>
 
                 <span className="text-sm font-semibold">
-                  {Number.isFinite(selectedProduct.stock)
+                  {selectedProduct.pendingMaster ? "—" : Number.isFinite(selectedProduct.stock)
                     ? selectedProduct.stock
                     : "—"}{" "}
                   {selectedProduct.unit}
@@ -2508,17 +2220,9 @@ export default function CreatePurchasePage({
                 ) : (
                   <input
                     type="number"
-                    inputMode="decimal"
-                    min={
-                      isDecimalUnit(selectedProduct.unit)
-                        ? "0.01"
-                        : "1"
-                    }
-                    step={
-                      isDecimalUnit(selectedProduct.unit)
-                        ? "0.01"
-                        : "1"
-                    }
+                    inputMode={allowsDecimalPurchase(selectedProduct) ? "decimal" : "numeric"}
+                    min={purchaseQuantityStep(selectedProduct)}
+                    step={purchaseQuantityStep(selectedProduct)}
                     value={dialogQuantity}
                     onChange={(event) => {
                       setDialogQuantity(
@@ -2534,6 +2238,40 @@ export default function CreatePurchasePage({
                       tabular-nums
                     `}
                   />
+                )}
+
+                {isPyiUnit(selectedProduct.unit) && (
+                  purchasePrecision(selectedProduct) === 3 ? (
+                    <div className="grid grid-cols-4 gap-2">
+                      {[
+                        { value: "0.25", label: "¼ ပြည်" },
+                        { value: "0.5", label: "ပြည်ဝက်" },
+                        { value: "0.75", label: "¾ ပြည်" },
+                        { value: "1.5", label: "၁ ပြည်ခွဲ" },
+                      ].map(({ value, label }) => (
+                        <button
+                          key={value}
+                          type="button"
+                          aria-pressed={Number(dialogQuantity) === Number(value)}
+                          onClick={() => {
+                            setDialogQuantity(value);
+                            setDialogError("");
+                          }}
+                          className={`min-h-12 rounded-lg px-1 text-xs font-semibold touch-manipulation ${
+                            Number(dialogQuantity) === Number(value)
+                              ? "bg-blue-600 text-white"
+                              : "bg-neutral-100 dark:bg-white/10"
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="rounded-lg bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-300">
+                      Backend ပြည်ယူနစ် ဒသမဝယ်ယူမှု မဖွင့်ရသေးပါ။ ပြည်အပြည့်ဖြင့်သာ ဝယ်ယူနိုင်ပါသည်။
+                    </p>
+                  )
                 )}
 
                 <p
@@ -2805,14 +2543,6 @@ export default function CreatePurchasePage({
           open={supplierDialogOpen}
           onClose={() => setSupplierDialogOpen(false)}
           onCreated={handleSupplierCreated}
-        />
-      )}
-      {/* QUICK CREATE PRODUCT DIALOG */}
-      {productDialogOpen && (
-        <CreateProductDialog
-          open={productDialogOpen}
-          onClose={() => setProductDialogOpen(false)}
-          onCreated={handleProductCreated}
         />
       )}
     </main>

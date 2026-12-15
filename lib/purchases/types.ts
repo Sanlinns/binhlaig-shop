@@ -63,6 +63,47 @@ export type ProductCategory =
   | "OTHER";
 
 /* ========================================
+   PRODUCT MASTER
+======================================== */
+
+export type ProductMasterType =
+  | "FOOD"
+  | "DRINK"
+  | "SNACK"
+  | "OTHER";
+
+export interface ProductMaster {
+  id: number;
+  productName: string;
+  unit: string;
+  categoryId: number;
+  categoryCode: string;
+  categoryName: string;
+  productType: ProductMasterType;
+  imagePath?: string | null;
+  active: boolean;
+}
+
+export type ProductMasterPage = PageResult<ProductMaster>;
+
+export interface ProductMasterQuery {
+  page?: number;
+  size?: number;
+  search?: string;
+  categoryId?: number;
+  active?: boolean;
+}
+
+/* ========================================
+   PRODUCT QUANTITY POLICY
+======================================== */
+
+export interface ProductQuantityPolicy {
+  fractionalPyiEnabled?: boolean;
+  cupsPerPyi?: number;
+}
+
+/* ========================================
    PRODUCT
 ======================================== */
 
@@ -88,6 +129,10 @@ export interface Product {
   price?: number | null;
 
   available?: boolean;
+
+  productMasterId?: number | null;
+
+  quantityPolicy?: ProductQuantityPolicy;
 }
 
 /* ========================================

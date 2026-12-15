@@ -4,8 +4,11 @@ import Image from "next/image";
 
 import { useState, useRef, useMemo, useEffect, useLayoutEffect, type FormEvent } from "react";
 import { Search, ScanLine, ShoppingCart, Package, Pencil, Trash2, Wallet, Banknote, Smartphone, RefreshCw, Loader2, CheckCircle2, AlertCircle, Printer, X, ChevronLeft, ChevronRight, LockKeyhole } from "lucide-react";
-import { type POSProduct, type CartItem, type PaymentMethod, type CheckoutReceipt, type CheckoutRequest, formatMoney, getCartTotal, getLineTotal, moneyToMinor, moneyFromMinor, getOriginalLineTotal, hasPriceOverride, getEffectiveUnitPrice } from "@/lib/pos/types";
-import { isVissUnit, MIN_KYATTHA, validStockQuantity } from "@/lib/pos/sale-weight";
+import { type POSProduct, type CartItem, type PaymentMethod, type CheckoutReceipt, type CheckoutRequest, formatMoney, getCartTotal, getLineTotal, moneyToMinor, moneyFromMinor, getOriginalLineTotal, hasPriceOverride, getEffectiveUnitPrice, getQuantityPolicy, getCartQuantityLabel, getReservedQuantityMinor, isValidCartItemQuantity, toCheckoutItems } from "@/lib/pos/types";
+import {
+  isPyiUnit, toQuantityMinor, fromQuantityMinor,
+  getMinimumQuantityMinor, validateSaleSelection, formatQuantity,
+} from "@/lib/pos/sale-weight";
 import { readPrintOptions, type ReceiptSetting, type ReceiptPrintOptions } from "@/lib/receipt-settings/types";
 import { printPOSReceipt } from "@/lib/receipt-settings/print";
 import POSReceipt from "./POSReceipt";
@@ -35,18 +38,45 @@ const inputClass = "h-12 w-full min-w-0 rounded-xl border border-neutral-200 bg-
 const buttonClass = "inline-flex min-h-11 touch-manipulation items-center justify-center gap-2 rounded-lg bg-neutral-100 px-3 text-sm font-medium hover:bg-neutral-200 disabled:opacity-40 dark:bg-white/10 dark:hover:bg-white/15";
 const primaryButton = "inline-flex min-h-12 touch-manipulation items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 font-semibold text-white hover:bg-blue-700 disabled:opacity-40";
 
+// Quantity scale is independent of money (1000 vs 100).
+// Invalid stock/reservations fail closed rather than being rounded.
 function stockMinor(stock: number) {
-  return Number.isFinite(stock) ? Math.max(0, Math.floor(stock * 100 + 0.000001)) : 0;
+  const minor = toQuantityMinor(stock);
+  return Number.isSafeInteger(minor) && minor >= 0 ? minor : 0;
 }
 function minimumMinor(product: POSProduct) {
-  return isVissUnit(product.unit) ? MIN_KYATTHA : 100;
+  return getMinimumQuantityMinor(product.unit, getQuantityPolicy(product));
 }
 function quantityLabel(item: CartItem) {
-  if (isVissUnit(item.product.unit) && (item.saleUnit === "kyattha" || !Number.isInteger(item.qty))) return `${Math.round(item.qty * 100)} ကျပ်သား`;
-  return `${formatMoney(item.qty)} ${item.product.unit || "Unit"}`;
+  return getCartQuantityLabel(item);
 }
 function reservedMinor(items: POSCartLine[], productId: number, excludeLineId?: number | null) {
-  return items.reduce((sum, item) => item.product.id === productId && item.lineId !== excludeLineId ? sum + Math.round(item.qty * 100) : sum, 0);
+  const minor = getReservedQuantityMinor(
+    items.filter(item => item.lineId !== excludeLineId), productId
+  );
+  return Number.isSafeInteger(minor) && minor >= 0 ? minor : Infinity;
+}
+function remainingStockMinor(product: POSProduct, items: POSCartLine[], excludeLineId?: number | null) {
+  return Math.max(0, stockMinor(product.stock) - reservedMinor(items, product.id, excludeLineId));
+}
+function cartValidationError(items: POSCartLine[]) {
+  if (!items.length) return "Cart ထဲတွင် ပစ္စည်း မရှိပါ။";
+  if (items.length > 100) return "အများဆုံး စာရင်း ၁၀၀ ကြောင်းသာ ထည့်နိုင်ပါသည်။";
+  for (const item of items) {
+    if (!isValidCartItemQuantity(item)) {
+      return `${item.product.name} ရောင်းချမည့် ယူနစ် သို့မဟုတ် အရေအတွက် မှားနေပါသည်။ Cart ကို ပြန်ပြင်ပါ။`;
+    }
+    if (!item.product.available || reservedMinor(items, item.product.id) > stockMinor(item.product.stock)) {
+      return `${item.product.name} လက်ကျန် မလုံလောက်ပါ။ Cart ကို ပြန်ပြင်ပါ။`;
+    }
+    const minor = moneyToMinor(getLineTotal(item));
+    if (!Number.isSafeInteger(minor) || minor <= 0) return "ရောင်းရငွေ မှားနေပါသည်။";
+    if (isPyiUnit(item.product.unit) && item.customLineTotal !== undefined && hasPriceOverride(item)) {
+      return `${item.product.name} ကို မူလရောင်းဈေးဖြင့်သာ ရောင်းချနိုင်ပါသည်။`;
+    }
+  }
+  const totalMinor = moneyToMinor(getCartTotal(items));
+  return Number.isSafeInteger(totalMinor) && totalMinor > 0 ? null : "စုစုပေါင်း ရောင်းရငွေ မှားနေပါသည်။";
 }
 function Pagination({ page, pages, count, disabled, onChange, label }: { page: number; pages: number; count: number; disabled: boolean; onChange: (page: number) => void; label: string }) {
   if (!count) return null;
@@ -103,7 +133,7 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
   const visibleCart = cart.slice((currentCartPage - 1) * CART_PAGE_SIZE, currentCartPage * CART_PAGE_SIZE);
   const visiblePaymentCart = cart.slice((currentPaymentPage - 1) * CART_PAGE_SIZE, currentPaymentPage * CART_PAGE_SIZE);
   const cashAmount = Number(cashGiven || 0);
-  const cashValid = Number.isFinite(cashAmount) && cashAmount >= total && Number.isSafeInteger(moneyToMinor(cashAmount)) && Math.abs(cashAmount - moneyFromMinor(moneyToMinor(cashAmount))) < 0.000001;
+  const cashValid = Number.isFinite(total) && total > 0 && Number.isFinite(cashAmount) && cashAmount >= total && Number.isSafeInteger(moneyToMinor(cashAmount)) && Math.abs(cashAmount - moneyFromMinor(moneyToMinor(cashAmount))) < 0.000001;
   const change = cashValid ? moneyFromMinor(Math.max(0, moneyToMinor(cashAmount) - moneyToMinor(total))) : 0;
   const editingLine = cart.find(item => item.lineId === editingProduct);
 
@@ -162,7 +192,7 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
   }
   function addProduct(product: POSProduct) {
     if (locked) return;
-    if (!product.available || stockMinor(product.stock) - reservedMinor(cart, product.id) < minimumMinor(product)) { setError(`${product.name} လက်ကျန် မလုံလောက်ပါ။`); return; }
+    if (!product.available || remainingStockMinor(product, cart) < minimumMinor(product)) { setError(`${product.name} လက်ကျန် မလုံလောက်ပါ။`); return; }
     if (cart.length >= 100) { setError("အများဆုံး စာရင်း ၁၀၀ ကြောင်းသာ ထည့်နိုင်ပါသည်။"); return; }
     setRequiredStaffId(staff.staffId);
     setError(""); setEditingProduct(null); setSelectedProduct(product);
@@ -180,16 +210,24 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
   function confirmProduct(quantity: number, selection: ProductSaleSelection) {
     if (staffLocked || !selectedProduct || busy || refreshing || uncertain || paymentOpen) return;
     const product = selectedProduct;
-    const quantityMinor = Math.round(quantity * 100);
-    const isViss = isVissUnit(product.unit);
-    const validSaleUnit = selection.saleUnit === "kyattha" ? isViss && Number.isSafeInteger(selection.saleQuantity) && selection.saleQuantity >= MIN_KYATTHA && selection.saleQuantity === quantityMinor : selection.saleUnit === "stock" && selection.saleQuantity === quantity && Number.isSafeInteger(quantity);
-    if (!validStockQuantity(quantity) || quantityMinor < minimumMinor(product) || !validSaleUnit) { setError("ရောင်းချမည့် အရေအတွက် မှားနေပါသည်။"); return; }
+    const quantityMinor = toQuantityMinor(quantity);
+    const validSaleUnit = validateSaleSelection({
+      saleUnit: selection.saleUnit,
+      saleQuantity: selection.saleQuantity,
+      stockQuantity: quantity,
+    }, product.unit, getQuantityPolicy(product));
+    if (!Number.isSafeInteger(quantityMinor) || quantityMinor < minimumMinor(product) || !validSaleUnit) {
+      setError("ရောင်းချမည့် အရေအတွက် သို့မဟုတ် ယူနစ် မှားနေပါသည်။"); return;
+    }
     const custom = selection.customLineTotal;
     if (custom !== undefined && (!Number.isFinite(custom) || custom <= 0 || !Number.isSafeInteger(moneyToMinor(custom)) || Math.abs(custom - moneyFromMinor(moneyToMinor(custom))) > 0.000001)) { setError("ရောင်းဈေး မှားနေပါသည်။"); return; }
     const existing = cart.find(item => item.lineId === editingProduct);
     if (!existing && cart.length >= 100) { setError("အများဆုံး စာရင်း ၁၀၀ ကြောင်းသာ ထည့်နိုင်ပါသည်။"); return; }
-    if (!product.available || reservedMinor(cart, product.id, editingProduct) + quantityMinor > stockMinor(product.stock)) { setError("ပစ္စည်းလက်ကျန် မလုံလောက်ပါ။"); return; }
-    const nextItem: POSCartLine = { lineId: existing?.lineId ?? nextLineId.current++, product, qty: quantityMinor / 100, saleUnit: selection.saleUnit, saleQuantity: selection.saleQuantity, customLineTotal: custom };
+    if (!product.available || quantityMinor > remainingStockMinor(product, cart, editingProduct)) { setError("ပစ္စည်းလက်ကျန် မလုံလောက်ပါ။"); return; }
+    const nextItem: POSCartLine = { lineId: existing?.lineId ?? nextLineId.current++, product, qty: fromQuantityMinor(quantityMinor), saleUnit: selection.saleUnit, saleQuantity: selection.saleQuantity, customLineTotal: custom };
+    if (isPyiUnit(product.unit) && custom !== undefined && hasPriceOverride(nextItem)) {
+      setError("ပြည်ယူနစ်ကို မူလရောင်းဈေးဖြင့်သာ ရောင်းချနိုင်ပါသည်။"); return;
+    }
     const lineMinor = moneyToMinor(getLineTotal(nextItem));
     if (!Number.isSafeInteger(lineMinor) || lineMinor <= 0) { setError("ရောင်းရငွေ မှားနေပါသည်။"); return; }
     setRequiredStaffId(staff.staffId);
@@ -236,8 +274,8 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
   }
   function openPayment() {
     if (!cart.length || locked) return;
-    const invalid = cart.find(item => !item.product.available || reservedMinor(cart, item.product.id) > stockMinor(item.product.stock));
-    if (invalid) { setError(`${invalid.product.name} လက်ကျန် မလုံလောက်ပါ။ Cart ကို ပြန်ပြင်ပါ။`); return; }
+    const validation = cartValidationError(cart);
+    if (validation) { setError(validation); return; }
     setRequiredStaffId(staff.staffId);
     setError(""); setPaymentMethod("CASH"); setCashGiven(String(total)); setPaymentVerified(false); setPaymentPage(1); setPaymentOpen(true); invalidateRequest();
   }
@@ -250,7 +288,13 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
     setCashGiven(value); invalidateRequest();
   }
   async function checkout() {
-    if (staffLocked || savingRef.current || !cart.length) return;
+    if (staffLocked || savingRef.current || !cart.length || !paymentOpen) return;
+    // Validate a new checkout only. An uncertain retry must keep the exact
+    // previous request ID and payload, even if product capabilities change.
+    if (!requestRef.current) {
+      const validation = cartValidationError(cart);
+      if (validation) { setError(validation); return; }
+    }
     if (paymentMethod === "CASH" && !cashValid) { setError("လက်ခံငွေ မလုံလောက်ပါ သို့မဟုတ် ငွေပမာဏ မှားနေပါသည်။"); return; }
     if (paymentMethod === "MOBILE_PAY" && !paymentVerified) { setError("ငွေလွှဲလက်ခံရရှိမှု အတည်ပြုပေးပါ။"); return; }
     setRequiredStaffId(staff.staffId);
@@ -261,7 +305,7 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
         requestId: crypto.randomUUID(), paymentMethod,
         cashGiven: paymentMethod === "CASH" ? cashAmount : total,
         expectedTotal: total,
-        items: cart.map(item => ({ productId: item.product.id, qty: item.qty, saleUnit: item.saleUnit, saleQuantity: item.saleQuantity, customLineTotal: item.customLineTotal })),
+        items: toCheckoutItems(cart),
       };
       requestRef.current = payload;
       const response = await fetch("/api/pos/checkout", { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json", "X-POS-Staff-ID": String(staff.id) }, body: JSON.stringify(payload) });
@@ -309,8 +353,8 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
           <div ref={catalogRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1">
             <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,120px),1fr))] gap-3">
               {paginatedProducts.map(product => {
-                const inCart = reservedMinor(cart, product.id) / 100;
-                const remainingMinor = Math.max(0, stockMinor(product.stock) - Math.round(inCart * 100));
+                const inCart = fromQuantityMinor(reservedMinor(cart, product.id));
+                const remainingMinor = remainingStockMinor(product, cart);
                 const outOfStock = !product.available || stockMinor(product.stock) < minimumMinor(product);
                 return <button key={product.id} type="button" disabled={locked || outOfStock || remainingMinor < minimumMinor(product)} title={product.name} aria-label={`${product.name}, ${formatMoney(product.price)} / ${product.unit || "Unit"}`} onClick={() => addProduct(product)} className={`group relative isolate flex min-h-[148px] min-w-0 touch-manipulation flex-col overflow-hidden rounded-xl p-2.5 text-left ring-1 transition-all duration-300 enabled:hover:-translate-y-0.5 enabled:active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none ${inCart > 0 ? "bg-blue-50 ring-blue-400/70 shadow-[0_0_26px_rgba(59,130,246,0.35)] dark:bg-blue-950/40 dark:ring-blue-400/70" : "bg-linear-to-b from-white to-blue-50/40 ring-blue-200/70 shadow-[0_0_26px_rgba(59,130,246,0.15)] enabled:hover:ring-blue-400/80 enabled:hover:shadow-[0_0_26px_rgba(59,130,246,0.35)] dark:from-neutral-900 dark:to-blue-950/30 dark:ring-blue-500/40 dark:shadow-[0_0_26px_rgba(59,130,246,0.35)]"}`}>
                   <div aria-hidden="true" className="pointer-events-none absolute -top-10 left-1/2 -z-10 h-28 w-28 -translate-x-1/2 rounded-full bg-blue-400/15 blur-2xl dark:bg-blue-500/25"/>
@@ -319,7 +363,7 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
                   </div>{inCart > 0 && <span className="absolute -right-1 -top-1 max-w-full truncate rounded-md bg-blue-600 px-1.5 py-1 text-[10px] font-semibold text-white">{quantityLabel({ product, qty: inCart })}</span>}</div>
                   <h3 className="mt-1 line-clamp-2 min-h-8 wrap-break-word text-xs font-semibold leading-4">{product.name}</h3>
                   <p className="mt-1 truncate text-sm font-bold tabular-nums text-blue-600 dark:text-blue-400">{formatMoney(product.price)} <span className="text-[10px] font-normal text-neutral-500">/ {product.unit || "Unit"}</span></p>
-                  <p className={`mt-auto truncate text-[10px] tabular-nums ${outOfStock || remainingMinor < minimumMinor(product) ? "text-red-500" : "text-neutral-500 dark:text-neutral-400"}`}>{outOfStock ? "Out of Stock" : `Stock: ${formatMoney(remainingMinor / 100)} ${product.unit || ""}`}</p>
+                  <p className={`mt-auto truncate text-[10px] tabular-nums ${outOfStock || remainingMinor < minimumMinor(product) ? "text-red-500" : "text-neutral-500 dark:text-neutral-400"}`}>{outOfStock ? "Out of Stock" : `Stock: ${formatQuantity(fromQuantityMinor(remainingMinor))} ${product.unit || ""}`}</p>
                 </button>;
               })}
             </div>
@@ -338,7 +382,7 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
         </aside>
       </div>
       {/* Keep dialog state mounted under the guard's inert, invisible wrapper. */}
-      {selectedProduct && <ProductSaleDialog key={`${selectedProduct.id}-${editingProduct ?? "new"}`} product={selectedProduct} availableStock={Math.max(0, stockMinor(selectedProduct.stock) - reservedMinor(cart, selectedProduct.id, editingProduct)) / 100} initialQuantity={editingLine?.qty} initialSaleUnit={editingLine?.saleUnit} initialCustomLineTotal={editingLine?.customLineTotal} onClose={closeProductDialog} onConfirm={confirmProduct}/>}
+      {selectedProduct && <ProductSaleDialog key={`${selectedProduct.id}-${editingProduct ?? "new"}`} product={selectedProduct} availableStock={fromQuantityMinor(remainingStockMinor(selectedProduct, cart, editingProduct))} initialQuantity={editingLine?.qty} initialSaleUnit={editingLine?.saleUnit} initialCustomLineTotal={editingLine?.customLineTotal} onClose={closeProductDialog} onConfirm={confirmProduct}/>}
       {paymentOpen && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/60 p-2 backdrop-blur-sm sm:p-4 print:hidden"><section role="dialog" aria-modal={!staffLocked} aria-labelledby="payment-title" className="flex max-h-[calc(100dvh-1rem)] w-full max-w-[960px] min-w-0 flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-blue-500/20 dark:bg-neutral-950 sm:max-h-[calc(100dvh-2rem)]" onKeyDown={event => { if (event.key === "Escape") closePayment(); }}>
         <header className="flex shrink-0 items-center justify-between border-b border-neutral-200/70 px-4 py-3 dark:border-white/10"><div className="flex min-w-0 items-center gap-3"><Image src={BRAND_LOGO} alt="Binhlaig" width={44} height={44} className="size-11 shrink-0 rounded-xl object-contain"/><div className="min-w-0"><h2 id="payment-title" className="text-xl font-semibold">Payment</h2><p className="text-xs text-neutral-500">ငွေပေးချေမှု</p></div></div><div className="flex gap-2"><button type="button" onClick={onLock} aria-label="Lock POS" className={buttonClass}><LockKeyhole size={20}/></button><button type="button" disabled={staffLocked || busy || uncertain} onClick={closePayment} aria-label="Close payment" className={buttonClass}><X size={20}/></button></div></header>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-5"><div className="grid min-w-0 items-start gap-3 md:grid-cols-2">

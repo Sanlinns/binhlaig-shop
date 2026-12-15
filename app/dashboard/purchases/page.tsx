@@ -1,14 +1,51 @@
+
+import type { Metadata } from "next";
+
 import { Suspense } from "react";
 
 import PurchaseAccess, {
   PurchaseLoading,
 } from "@/components/purchases/PurchaseAccess";
 
-import PurchaseDashboard
-  from "@/components/purchases/PurchaseDashboard";
+import PurchaseDashboard from
+  "@/components/purchases/PurchaseDashboard";
 
 /* ========================================
-   PURCHASE PAGE
+   PAGE METADATA
+======================================== */
+
+export const metadata: Metadata = {
+  title: "Purchase Management | Binhlaig Shop",
+
+  description:
+    "ကုန်ပစ္စည်းဝယ်ယူမှု၊ ပေးသွင်းသူများ၊ ပေးချေငွေများနှင့် ဝယ်ယူစာရင်းများ စီမံခန့်ခွဲရန်။",
+};
+
+/* ========================================
+   PURCHASE CONTENT
+======================================== */
+
+function PurchaseContent() {
+  return (
+    <PurchaseAccess>
+      {() => (
+        <PurchaseDashboard />
+      )}
+    </PurchaseAccess>
+  );
+}
+
+/* ========================================
+   PURCHASE DASHBOARD PAGE
+
+   Authentication:
+   PurchaseAccess
+
+   API:
+   PurchaseDashboard
+
+   Loading:
+   PurchaseLoading
 ======================================== */
 
 export default function PurchasePage() {
@@ -16,9 +53,7 @@ export default function PurchasePage() {
     <Suspense
       fallback={<PurchaseLoading />}
     >
-      <PurchaseAccess>
-        {() => <PurchaseDashboard />}
-      </PurchaseAccess>
+      <PurchaseContent />
     </Suspense>
   );
 }

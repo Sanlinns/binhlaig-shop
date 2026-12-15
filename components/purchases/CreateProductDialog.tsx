@@ -3,15 +3,16 @@
 import { useEffect, useRef } from "react";
 import { PackagePlus } from "lucide-react";
 import type { Product } from "@/lib/purchases/types";
-import CreateProductForm from "@/components/products/CreateProductForm";
+import CreateProductForm, { type ProductMaster } from "@/components/products/CreateProductForm";
 
 type Props = {
   open: boolean;
+  initialMaster?: ProductMaster;
   onClose: () => void;
   onCreated: (product: Product) => void;
 };
 
-export default function CreateProductDialog({ open, onClose, onCreated }: Props) {
+export default function CreateProductDialog({ open, initialMaster, onClose, onCreated }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -63,7 +64,7 @@ export default function CreateProductDialog({ open, onClose, onCreated }: Props)
           <span className="hidden rounded-lg bg-blue-500/10 px-3 py-2 text-xs font-medium text-blue-600 sm:inline dark:text-blue-400">Opening Stock = 0</span>
         </header>
         <div style={{ display: "flex", flexDirection: "column", minHeight: 0, overflow: "hidden" }} className="min-w-0">
-          <CreateProductForm mode="purchase" onCancel={onClose} onCreated={product => { onCreated(product); onClose(); }} />
+          <CreateProductForm mode="purchase" initialMaster={initialMaster} onCancel={onClose} onCreated={product => { onCreated(product); onClose(); }} />
         </div>
       </div>}
     </dialog>
