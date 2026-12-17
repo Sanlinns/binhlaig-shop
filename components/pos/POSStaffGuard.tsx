@@ -212,7 +212,7 @@ export default function POSStaffGuard({
   ====================================== */
 
   const login = useCallback(
-    async (staffId: string) => {
+    async (staffId: string, password: string) => {
       if (
         busyRef.current ||
         !lockedRef.current
@@ -260,6 +260,7 @@ export default function POSStaffGuard({
 
             body: JSON.stringify({
               staffId,
+              password,
             }),
 
             signal:
