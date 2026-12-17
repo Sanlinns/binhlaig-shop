@@ -1,4 +1,5 @@
 import "server-only";
+import { connection } from "next/server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { AuthError } from "./auth";
@@ -7,6 +8,7 @@ import { cookieOptions, deviceCookie, openSession, sealSession, sessionCookie, t
 import { POS_STAFF_COOKIE } from "./pos/staff-types";
 
 export async function getSession() {
+  await connection();
   const jar = await cookies();
   const data = openSession(jar.get(sessionCookie)?.value, jar.get(deviceCookie)?.value);
   if (!data || data.accessExpiresAt <= Date.now()) return null;
