@@ -11,7 +11,7 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => null);
     const staffId = parsePOSStaffId(body?.staffId);
     if (!staffId) throw new POSApiError("Staff ID မှန်ကန်စွာ ထည့်ပါ။", 400, "INVALID_STAFF_ID");
-    const session = await createPOSStaffSession(staffId, typeof body?.password === "string" ? body.password : "");
+    const session = await createPOSStaffSession(staffId);
     return NextResponse.json({ ok: true, staff: session.staff, session, idleTimeoutMs: POS_IDLE_TIMEOUT_MS }, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     const known = error instanceof POSApiError || error instanceof AuthError;

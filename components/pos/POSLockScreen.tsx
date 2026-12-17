@@ -8,7 +8,6 @@ import {
 } from "react";
 
 import {
-  Eye, EyeOff,
   Store,
   LockKeyhole,
   ScanLine,
@@ -25,7 +24,7 @@ type Props = {
   error: string;
   reason?: string;
   requiredStaffId?: number | null;
-  onLogin: (staffId: string, password: string) => Promise<void>;
+  onLogin: (staffId: string) => Promise<void>;
 };
 
 const keys = [
@@ -42,9 +41,6 @@ export default function POSLockScreen({
   requiredStaffId,
   onLogin,
 }: Props) {
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const passwordRef = useRef<HTMLInputElement>(null);
   const submitting = useRef(false);
   const [staffId, setStaffId] = useState("");
 
@@ -82,9 +78,8 @@ export default function POSLockScreen({
     }
 
     if (submitting.current) return;
-    if (!password) { passwordRef.current?.focus(); return; }
     submitting.current = true;
-    try { await onLogin(staffId, password); } finally { setPassword(""); submitting.current = false; }
+    try { await onLogin(staffId); } finally { submitting.current = false; }
   }
 
   return (
@@ -120,7 +115,7 @@ export default function POSLockScreen({
 
           <div>
             <h1 className="font-bold">
-              Binhlaig POS
+              Binhlaig Mini Shop POS
             </h1>
 
             <p className="text-xs text-neutral-500">
@@ -221,7 +216,6 @@ export default function POSLockScreen({
                 />
 
                 <input
-                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); passwordRef.current?.focus(); } }}
                   id="pos-staff-id"
                   ref={inputRef}
                   type="text"
@@ -266,12 +260,6 @@ export default function POSLockScreen({
                 />
               </div>
 
-              <label className="block text-sm font-medium">Staff Password
-                <div className="relative mt-2">
-                  <input ref={passwordRef} type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} disabled={busy} autoComplete="current-password" maxLength={256} className="h-14 w-full rounded-xl border border-neutral-200 bg-neutral-50 px-4 pr-14 outline-none focus:border-blue-500 dark:border-white/10 dark:bg-neutral-950" />
-                  <button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)} className="absolute right-4 top-4">{showPassword ? <EyeOff size={22} /> : <Eye size={22} />}</button>
-                </div>
-              </label>
               {error && (
                 <div
                   role="alert"
@@ -318,7 +306,7 @@ export default function POSLockScreen({
 
                 {busy
                   ? "Checking Staff..."
-                  : "Unlock POS"}
+                  : "Open POS"}
               </button>
 
               <p

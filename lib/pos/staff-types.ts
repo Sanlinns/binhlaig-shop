@@ -53,7 +53,6 @@ export interface POSStaffSession {
 ======================================== */
 
 export interface POSStaffLoginRequest {
-  password: string;
   staffId: string | number;
 }
 
