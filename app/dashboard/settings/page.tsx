@@ -1,3 +1,4 @@
+import POSSharePanel from "./POSSharePanel";
 import Link from "next/link";
 
 import {
@@ -94,6 +95,8 @@ export default function SettingsPage() {
           </p>
         </div>
       </div>
+
+      <POSSharePanel />
 
       {/* SETTINGS GRID */}
 

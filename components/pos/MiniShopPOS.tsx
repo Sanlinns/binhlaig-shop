@@ -1,5 +1,6 @@
 "use client";
 
+import { terminalUrl } from "./terminal-url";
 import Image from "next/image";
 
 import { useState, useRef, useMemo, useEffect, useLayoutEffect, type FormEvent } from "react";
@@ -156,7 +157,7 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
     const controller = new AbortController();
     async function loadConfig() {
       try {
-        const response = await fetch("/api/settings/receipt", { cache: "no-store", signal: controller.signal });
+        const response = await fetch(terminalUrl("/api/settings/receipt"), { cache: "no-store", signal: controller.signal });
         const data = await response.json();
         if (!response.ok) throw new Error(data?.message || `Receipt Settings HTTP ${response.status}`);
         if (!Number.isSafeInteger(data?.shopId) || data.shopId <= 0 || !Array.isArray(data.ads)) throw new Error("Receipt Settings response မှားနေပါသည်။");
@@ -260,7 +261,7 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
     if (refreshingRef.current) return;
     refreshingRef.current = true; setRefreshing(true);
     try {
-      const response = await fetch("/api/pos/products", { cache: "no-store" });
+      const response = await fetch(terminalUrl("/api/pos/products"), { cache: "no-store" });
       const data = await response.json();
       if (!response.ok) throw new Error(data?.message || "Product refresh failed.");
       if (!Array.isArray(data.products)) throw new Error("Invalid products.");
@@ -272,6 +273,20 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
     } catch (err) { setError(err instanceof Error ? err.message : "Refresh failed."); }
     finally { refreshingRef.current = false; setRefreshing(false); }
   }
+  const needsCatalog = initialProducts.length === 0;
+  useEffect(() => {
+    if (!needsCatalog || staffLocked) return;
+    const controller = new AbortController();
+    void fetch(terminalUrl("/api/pos/products"), { cache: "no-store", signal: controller.signal })
+      .then(async res => {
+        const result = await res.json();
+        if (!res.ok || !Array.isArray(result.products)) throw new Error(result.message || "Products unavailable");
+        if (!controller.signal.aborted) setProducts(result.products);
+      })
+      .catch(err => { if (!controller.signal.aborted) setError(err.message); });
+    return () => controller.abort();
+  }, [needsCatalog, staffLocked, staff.id]);
+
   function openPayment() {
     if (!cart.length || locked) return;
     const validation = cartValidationError(cart);
@@ -308,7 +323,7 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
         items: toCheckoutItems(cart),
       };
       requestRef.current = payload;
-      const response = await fetch("/api/pos/checkout", { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json", "X-POS-Staff-ID": String(staff.id) }, body: JSON.stringify(payload) });
+      const response = await fetch(terminalUrl("/api/pos/checkout"), { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json", "X-POS-Staff-ID": String(staff.id) }, body: JSON.stringify(payload) });
       const data = await response.json().catch(() => null);
       if (!response.ok || !data?.ok || !data?.receipt?.receiptNo) {
         const unknown = uncertain || data?.uncertain !== false;

@@ -15,7 +15,7 @@ function key() {
   if (value.length !== 32 || value.toString("base64") !== secret) throw new POSApiError("Session configuration မမှန်ပါ။", 503, "SESSION_CONFIG_MISSING");
   return value;
 }
-function context() { return Buffer.from(`binhlaig-pos-cashier:v2:${authOrigin()}`); }
+function context() { return Buffer.from(`binhlaig-pos-cashier:v3:${authOrigin()}`); }
 function seal(value: PrivateSession) {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", key(), iv);
@@ -62,8 +62,9 @@ export async function createPOSStaffSession(staffId: number): Promise<POSStaffSe
   const deviceId = (await cookies()).get(deviceCookie)?.value;
   if (!deviceId) throw new POSApiError("ဆိုင်အကောင့် ပြန်ဝင်ပေးပါ။", 401, "OWNER_SESSION_REQUIRED");
   const staff = await lookup(session, staffId);
-  const now = new Date().toISOString();
-  const pub: POSStaffSession = { staff, loginAt: now, lastActivityAt: now, expiresAt: session.session.expiresAt.toISOString() };
+  const time = Date.now();
+  const now = new Date(time).toISOString();
+  const pub: POSStaffSession = { staff, loginAt: now, lastActivityAt: now, expiresAt: new Date(time + POS_IDLE_TIMEOUT_MS).toISOString() };
   await write({ public: pub, ownerId: session.session.id, deviceId });
   return pub;
 }
@@ -76,7 +77,7 @@ async function read(): Promise<PrivateSession | null> {
   const now = Date.now(), p = value.public;
   if (value.ownerId !== session.session.id || value.deviceId !== jar.get(deviceCookie)?.value || p.staff.shopId !== session.shopId || !isPOSStaffRole(p.staff.role) || !Number.isFinite(Date.parse(p.expiresAt)) || Date.parse(p.expiresAt) <= now || !Number.isFinite(Date.parse(p.lastActivityAt)) || Date.parse(p.lastActivityAt) > now || now - Date.parse(p.lastActivityAt) >= POS_IDLE_TIMEOUT_MS) return null;
   const fresh = await lookup(session, p.staff.staffId);
-  if (fresh.id !== p.staff.id || fresh.role !== p.staff.role || Date.parse(p.expiresAt) > session.session.expiresAt.getTime()) return null;
+  if (fresh.id !== p.staff.id || fresh.role !== p.staff.role || Date.now() >= Date.parse(p.expiresAt)) return null;
   value.public.staff = fresh;
   return value;
 }
@@ -89,7 +90,10 @@ export async function requirePOSStaffSession() {
 export async function touchPOSStaffSession() {
   const value = await read();
   if (!value) return null;
-  value.public.lastActivityAt = new Date().toISOString();
+  const now = Date.now();
+  if (now >= Date.parse(value.public.expiresAt)) return null;
+  value.public.lastActivityAt = new Date(now).toISOString();
+  value.public.expiresAt = new Date(now + POS_IDLE_TIMEOUT_MS).toISOString();
   await write(value); return value.public;
 }
 export async function destroyPOSStaffSession() {

@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { terminalUrl } from "./terminal-url";
 import POSLockScreen from "./POSLockScreen";
 
 import useScreenWakeLock
@@ -179,7 +180,7 @@ export default function POSStaffGuard({
 
       try {
         const response = await fetch(
-          "/api/pos/staff/logout",
+          terminalUrl("/api/pos/staff/logout"),
           {
             method: "POST",
             cache: "no-store",
@@ -247,7 +248,7 @@ export default function POSStaffGuard({
 
       try {
         const response = await fetch(
-          "/api/pos/staff/login",
+          terminalUrl("/api/pos/staff/login"),
           {
             method: "POST",
 
@@ -370,7 +371,7 @@ export default function POSStaffGuard({
 
       try {
         const response = await fetch(
-          "/api/pos/staff/session",
+          terminalUrl("/api/pos/staff/session"),
           {
             method: "GET",
 
@@ -427,7 +428,7 @@ export default function POSStaffGuard({
         // Do not let an older response overwrite
         // a more recent activity response.
         if (
-          Date.parse(
+          activityPendingRef.current || Date.parse(
             data.session.lastActivityAt
           ) <
           Date.parse(
@@ -498,7 +499,7 @@ export default function POSStaffGuard({
 
       try {
         const response = await fetch(
-          "/api/pos/staff/activity",
+          terminalUrl("/api/pos/staff/activity"),
           {
             method: "POST",
 
@@ -569,6 +570,7 @@ export default function POSStaffGuard({
     if (locked) return;
 
     function handleActivity(event: Event) {
+      if (!event.isTrusted || document.visibilityState !== "visible") return;
       if (
         lockedRef.current ||
         Date.now() >= deadlineRef.current ||
@@ -588,7 +590,7 @@ export default function POSStaffGuard({
         return;
       }
 
-      if (!event.isTrusted) return;
+
 
       lastActivityRef.current = Date.now();
 
@@ -604,6 +606,11 @@ export default function POSStaffGuard({
       "pointerdown",
       "keydown",
       "wheel",
+      "input",
+      "touchstart",
+      "pointerup",
+      "click",
+      "touchmove",
     ] as const;
 
     for (const event of events) {
