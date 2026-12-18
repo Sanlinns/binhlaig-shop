@@ -10,7 +10,7 @@ export async function POST(req:Request){
     assertAuthOrigin(req);
     const body=await req.json().catch(()=>null);
     if(["status","create","revoke"].includes(body?.action)) action=body.action;
-    const data=await manageShare(body?.action,parsePOSStaffId(body?.staffId),body?.password);
+    const data=await manageShare(body?.action,parsePOSStaffId(body?.staffId),body?.password,body?.grantId);
     return Response.json(data,{headers});
   } catch(e) {
     const known=e instanceof AuthError || e instanceof POSApiError;
