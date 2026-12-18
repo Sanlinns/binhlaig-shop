@@ -50,7 +50,12 @@ export default function POSLockScreen({
     useRef<HTMLInputElement>(null);
 
   useEffect(() => {
+    // Warm the decoder while locked, without asking for camera access.
+    const warm = window.setTimeout(() => {
+      void import("@zxing/library").catch(() => undefined);
+    }, 250);
     if (!navigator.maxTouchPoints) inputRef.current?.focus();
+    return () => window.clearTimeout(warm);
   }, []);
 
   function handleKey(key: string) {
@@ -431,20 +436,13 @@ function StaffCamera({ onClose, onRead }: CameraProps) {
         return;
       }
       try {
-        // Load the decoder only when the camera button is pressed.
-        const z = await import("@zxing/library");
-        if (stopped) return;
-        const reader = new z.MultiFormatReader();
-        const hints = new Map();
-        hints.set(z.DecodeHintType.POSSIBLE_FORMATS, [z.BarcodeFormat.CODE_128]);
-        hints.set(z.DecodeHintType.TRY_HARDER, true);
-        reader.setHints(hints);
-        const canvas = document.createElement("canvas");
-        const ctx = canvas.getContext("2d", { willReadFrequently: true });
-        if (!ctx) throw new Error("Canvas");
+        const decoder = import("@zxing/library").catch(() => null);
         stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: front ? "user" : "environment" },
-            width: { ideal: 1920 }, height: { ideal: 1080 } },
+          video: {
+            facingMode: { ideal: front ? "user" : "environment" },
+            width: { ideal: 1280 }, height: { ideal: 720 },
+            frameRate: { ideal: 30 },
+          },
           audio: false,
         });
         if (stopped) { stop(); return; }
@@ -452,53 +450,78 @@ function StaffCamera({ onClose, onRead }: CameraProps) {
         await preview.play();
         if (stopped) return;
         setReady(true);
-        let last = "";
-        let count = 0;
-        function scan() {
+
+        // Focus controls are optional and vary by tablet.
+        const track = stream.getVideoTracks?.()[0];
+        try {
+          const caps = track?.getCapabilities?.() as
+            (MediaTrackCapabilities & { focusMode?: string[] }) | undefined;
+          if (caps?.focusMode?.includes("continuous")) {
+            const focus: MediaTrackConstraintSet & { focusMode: string } = { focusMode: "continuous" };
+            void track.applyConstraints({ advanced: [focus] }).catch(() => undefined);
+          }
+        } catch { /* Keep the camera's default focus. */ }
+
+        const z = await decoder;
+        if (stopped) return;
+        if (!z) throw new Error("Decoder");
+        const reader = new z.MultiFormatReader();
+        const hints = new Map();
+        hints.set(z.DecodeHintType.POSSIBLE_FORMATS, [z.BarcodeFormat.CODE_128]);
+        reader.setHints(hints);
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        if (!ctx) throw new Error("Canvas");
+        let frame = 0;
+        let gray = new Uint8ClampedArray(0);
+        const offsets = [0, -0.075, 0, 0.075];
+        const scan = () => {
           if (stopped) return;
           const w = preview.videoWidth;
           const h = preview.videoHeight;
-          let id = "";
           if (w && h && preview.readyState >= 2) {
-            const band = Math.max(1, Math.floor(h * 0.32));
+            // Scan a few lines across the bars, alternating above and below center.
+            const band = Math.min(64, h);
+            const offset = offsets[frame++ % offsets.length];
+            const top = Math.max(0, Math.min(h - band, Math.round((h - band) / 2 + h * offset)));
             if (canvas.width !== w || canvas.height !== band) {
               canvas.width = w;
               canvas.height = band;
             }
+            if (gray.length !== w * band) gray = new Uint8ClampedArray(w * band);
+            let id = "";
             try {
-              ctx!.drawImage(preview, 0, (h - band) / 2, w, band, 0, 0, w, band);
-              const rgba = ctx!.getImageData(0, 0, w, band).data;
-              const gray = new Uint8ClampedArray(w * band);
+              ctx.drawImage(preview, 0, top, w, band, 0, 0, w, band);
+              const rgba = ctx.getImageData(0, 0, w, band).data;
               for (let i = 0, j = 0; i < gray.length; i++, j += 4) {
                 gray[i] = (rgba[j] + 2 * rgba[j + 1] + rgba[j + 2]) >> 2;
               }
               const source = new z.RGBLuminanceSource(gray, w, band);
               const bitmap = new z.BinaryBitmap(new z.HybridBinarizer(source));
-              id = reader.decodeWithState(bitmap).getText().trim();
-            } catch {
-              // A missing or partially visible barcode is normal while framing.
-            }
-          }
-          if (/^[0-9]{1,15}$/.test(id) && Number(id) > 0) {
-            count = last === id ? count + 1 : 1;
-            last = id;
-            if (count >= 2) {
+              const result = reader.decodeWithState(bitmap);
+              if (result.getBarcodeFormat() === z.BarcodeFormat.CODE_128) {
+                id = result.getText().trim();
+              }
+            } catch { /* No complete barcode in this frame. */ }
+            if (/^[0-9]{1,15}$/.test(id) && Number(id) > 0) {
+              // Stop before the asynchronous server check to avoid repeat submissions.
               stop();
               void latest.current.onRead(id);
               return;
             }
-          } else {
-            last = "";
-            count = 0;
           }
-          timer = window.setTimeout(scan, 160);
-        }
+          timer = window.setTimeout(scan, 40);
+        };
         scan();
       } catch (err) {
         if (stopped) return;
         stop();
         setReady(false);
         const name = err instanceof Error ? err.name : "";
+        if (err instanceof Error && err.message === "Decoder") {
+          setProblem("Barcode ဖတ်ရန် လိုအပ်သောဖိုင် မရပါ။ အင်တာနက်စစ်ပြီး ပြန်စမ်းပါ။");
+          return;
+        }
         setProblem(name === "NotAllowedError"
           ? "Browser မှာ Camera ကို Allow လုပ်ပြီး ပြန်စမ်းပါ။"
           : name === "NotFoundError" ? "ကင်မရာ မတွေ့ပါ။ Staff ID ရိုက်ထည့်နိုင်ပါတယ်။"
@@ -532,10 +555,10 @@ function StaffCamera({ onClose, onRead }: CameraProps) {
       </header>
       <div className="relative grid h-[min(48dvh,350px)] place-items-center overflow-hidden rounded-2xl bg-black">
         <video ref={video} muted playsInline autoPlay className="absolute inset-0 size-full object-contain" />
-        {ready && <div className="pointer-events-none absolute inset-x-[9%] top-[38%] h-[24%] rounded-lg border-2 border-sky-300 shadow-[0_0_0_100vmax_rgba(0,0,0,.40)]" />}
+        {ready && <div className="pointer-events-none absolute inset-x-[9%] top-[38%] h-[24%] rounded-lg border-2 border-sky-300 shadow-[0_0_0_100vmax_rgba(0,0,0,.40)]"><span className="absolute inset-x-1 top-1/2 h-px bg-sky-300/80" /></div>}
         {!ready && <p role="status" className="relative px-5 text-center leading-8">{problem || "ကင်မရာ ဖွင့်နေပါသည်…"}</p>}
       </div>
-      <p className="py-4 text-center text-sm leading-7 text-slate-200">Staff Card ရဲ့ Barcode ကို အလယ်မှာ အလျားလိုက်ထားပြီး ခဏငြိမ်ပေးပါ။</p>
+      <p className="py-4 text-center text-sm leading-7 text-slate-200">Barcode တစ်ခုလုံးကို အပြာလိုင်းပေါ် အလျားလိုက်ထားပါ။ မှုန်နေရင် ကတ်ကို နည်းနည်းခွာပါ။</p>
       <div className="grid grid-cols-2 gap-3">
         <button type="button" className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-600" onClick={() => restart(!problem)}><SwitchCamera size={20} />{problem ? "ပြန်စမ်းရန်" : "Camera ပြောင်းရန်"}</button>
         <button type="button" className="min-h-12 rounded-xl bg-white/10" onClick={onClose}>Staff ID ရိုက်ရန်</button>
@@ -543,4 +566,5 @@ function StaffCamera({ onClose, onRead }: CameraProps) {
     </dialog>
   );
 }
+
 
