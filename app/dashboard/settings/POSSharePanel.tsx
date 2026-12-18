@@ -45,7 +45,17 @@ export default function POSSharePanel(){
       const result=await call(action,String(data?.get("staffId")??""),String(data?.get("password")??""));
       setState(result);
       if(action==="revoke" && !result.active)setMessage("POS Link ပိတ်ပြီးပါပြီ။");
-    }catch(e){setMessage(e instanceof Error?e.message:"ပြန်စမ်းပါ။");}
+    }catch(e){
+      const reason=e instanceof Error?e.message:"ပြန်စမ်းပါ။";
+      try{
+        const latest=await call("status");
+        setState(latest);
+        setMessage(action==="revoke"&&!latest.active?"POS Link ပိတ်ပြီးပါပြီ။":reason);
+      }catch{
+        setState(undefined);
+        setMessage(reason);
+      }
+    }
     finally{setBusy(false);}
   }
   const button="rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50";

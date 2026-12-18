@@ -1,6 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
-import { get, put, del, BlobAccessError, BlobClientTokenExpiredError, BlobPreconditionFailedError, BlobServiceRateLimited, BlobStoreNotFoundError, BlobStoreSuspendedError } from "@vercel/blob";
+import { get, put, head, BlobAccessError, BlobClientTokenExpiredError, BlobPreconditionFailedError, BlobServiceRateLimited, BlobStoreNotFoundError, BlobStoreSuspendedError } from "@vercel/blob";
 import { createHash, randomBytes, createHmac, timingSafeEqual } from "node:crypto";
 import { authOrigin, authRequest } from "@/lib/auth";
 import { getSession } from "@/lib/session";
@@ -69,10 +69,18 @@ async function readRecord(shop: number) {
   if (record.shop !== shop) throw denied();
   return { record, etag: obj.blob.etag };
 }
-async function save(shop:number, record: Grant, etag?:string) {
+async function save(shop:number, record: Grant | null, etag?:string) {
+  if (etag) {
+    // Compare the HTTP ETag from get with the SDK metadata before writing.
+    const meta = await head(path(shop)).catch(e=>storageError("HEAD",e));
+    const normalize=(tag:string)=>tag.trim().replace(/^"(.+)"$/, "$1");
+    if(!meta.etag || normalize(meta.etag)!==normalize(etag))
+      throw new POSApiError("Link အခြေအနေ ပြောင်းသွားပါပြီ။",409,"LINK_CHANGED");
+    etag=meta.etag;
+  }
   await put(path(shop), JSON.stringify(record), {
     access:"private", addRandomSuffix:false, contentType:"application/json",
-    ...(etag ? {ifMatch:etag} : {allowOverwrite:false}),
+    ...(etag ? {allowOverwrite:true,ifMatch:etag} : {allowOverwrite:false}),
   }).catch(e=>storageError("WRITE",e));
 }
 async function cashier(token:string, shop:number, card:number): Promise<POSStaff> {
@@ -104,22 +112,28 @@ export async function manageShare(action:string, staffId:number | null, password
     return grant && grant.expires > Date.now() ? describe(grant) : {active:false};
   }
   if (action === "revoke") {
-    if (existing?.record) {
-      let failure: unknown;
+    const target=existing?.record;
+    if(!target) return {active:false};
+    let current=existing;
+    for(let attempt=0;attempt<3;attempt++){
+      if(!current?.record) return {active:false};
+      if(current.record.secretHash!==target.secretHash || current.record.expires!==target.expires)
+        throw new POSApiError("Link အသစ် ပြောင်းထားလို့ မပိတ်ခဲ့ပါ။",409,"LINK_REPLACED");
+      let failure:unknown;
       try {
-        await del(path(shop), {ifMatch:existing.etag});
-      } catch (e) {
-        failure=e;
-      }
-      // A lost HTTP response does not prove that deletion failed.
+        // Replace the grant with JSON null. No token survives and stale writers lose their ETag.
+        await save(shop,null,current.etag);
+      } catch(e){failure=e;}
       const after=await read(shop);
-      if (after?.record) {
-        if (failure) storageError("DELETE",failure);
-        throw new POSApiError("Link ပိတ်ပြီးကြောင်း အတည်မပြုနိုင်ပါ။",409,"REVOKE_NOT_CONFIRMED");
+      if(!after?.record){
+        await closeGrant(current.record).catch(()=>undefined);
+        return {active:false};
       }
-      await closeGrant(existing.record);
+      if(failure && (!(failure instanceof POSApiError) || failure.code!=="LINK_CHANGED")) throw failure;
+      current=after;
+      if(attempt<2) await new Promise(done=>setTimeout(done,80*(attempt+1)));
     }
-    return {active:false};
+    throw new POSApiError("Link ပိတ်ပြီးကြောင်း အတည်မပြုနိုင်ပါ။ အခြေအနေ ပြန်စစ်ပါ။",409,"REVOKE_NOT_CONFIRMED");
   }
   if (action !== "create" || !staffId || typeof password !== "string" || !password.trim()) {
     throw new POSApiError("Staff ID နှင့် ဆိုင်ပိုင်ရှင် စကားဝှက် ထည့်ပါ။",400,"INVALID_REQUEST");
