@@ -8,6 +8,7 @@ import {
 } from "react";
 
 import {
+  Camera, SwitchCamera, X,
   Store,
   LockKeyhole,
   ScanLine,
@@ -41,6 +42,7 @@ export default function POSLockScreen({
   requiredStaffId,
   onLogin,
 }: Props) {
+  const [scanning, setScanning] = useState(false);
   const submitting = useRef(false);
   const [staffId, setStaffId] = useState("");
 
@@ -48,11 +50,11 @@ export default function POSLockScreen({
     useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    inputRef.current?.focus();
+    if (!navigator.maxTouchPoints) inputRef.current?.focus();
   }, []);
 
   function handleKey(key: string) {
-    if (busy) return;
+    if (busy || scanning) return;
 
     setStaffId((current) => {
       if (key === "C") return "";
@@ -70,16 +72,15 @@ export default function POSLockScreen({
   ) {
     event.preventDefault();
 
-    if (
-      busy ||
-      !/^[0-9]{1,15}$/.test(staffId)
-    ) {
-      return;
-    }
+    if (!scanning) await selectStaff(staffId);
+  }
 
-    if (submitting.current) return;
+  async function selectStaff(id: string) {
+    if (busy || submitting.current || !/^[0-9]{1,15}$/.test(id) || Number(id) <= 0) return;
     submitting.current = true;
-    try { await onLogin(staffId); } finally { submitting.current = false; }
+    setStaffId(id);
+    setScanning(false);
+    try { await onLogin(id); } finally { submitting.current = false; }
   }
 
   return (
@@ -309,16 +310,11 @@ export default function POSLockScreen({
                   : "Open POS"}
               </button>
 
-              <p
-                className="
-                  flex items-center justify-center
-                  gap-2 text-xs text-neutral-500
-                "
-              >
-                <ScanLine size={16} />
-
-                Scan Staff Card
-              </p>
+              <button type="button" disabled={busy}
+                onClick={() => { inputRef.current?.blur(); setScanning(true); }}
+                className="flex min-h-14 w-full touch-manipulation items-center justify-center gap-3 rounded-xl border border-blue-500/40 bg-blue-500/10 px-3 font-semibold text-blue-700 active:scale-[.98] disabled:opacity-40 dark:text-blue-300">
+                <Camera size={22} aria-hidden="true" /> Scan Staff Card
+              </button>
             </div>
 
             {/* Touch Number Pad */}
@@ -379,6 +375,172 @@ export default function POSLockScreen({
           </footer>
         </section>
       </main>
+      {scanning && !busy && (
+        <StaffCamera
+          onClose={() => setScanning(false)}
+          onRead={selectStaff}
+        />
+      )}
     </div>
   );
 }
+
+type CameraProps = {
+  onClose: () => void;
+  onRead: (id: string) => Promise<void>;
+};
+
+function StaffCamera({ onClose, onRead }: CameraProps) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const video = useRef<HTMLVideoElement>(null);
+  const [front, setFront] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [problem, setProblem] = useState("");
+  const [ready, setReady] = useState(false);
+  const latest = useRef({ onClose, onRead });
+  useEffect(() => { latest.current = { onClose, onRead }; }, [onClose, onRead]);
+
+  useEffect(() => {
+    const el = dialog.current!;
+    el.showModal();
+    return () => el.close();
+  }, []);
+
+  useEffect(() => {
+    const preview = video.current!;
+    let stream: MediaStream | undefined;
+    let timer: number | undefined;
+    let stopped = false;
+
+    function stop() {
+      stopped = true;
+      window.clearTimeout(timer);
+      stream?.getTracks().forEach(track => track.stop());
+      if (preview.srcObject === stream) preview.srcObject = null;
+    }
+    function leave() {
+      stop();
+      latest.current.onClose();
+    }
+    function visibility() {
+      if (document.hidden) leave();
+    }
+    async function start() {
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+        setProblem("ကင်မရာသုံးရန် HTTPS ဖြင့် Safari သို့မဟုတ် Chrome မှာ ဖွင့်ပါ။");
+        return;
+      }
+      try {
+        // Load the decoder only when the camera button is pressed.
+        const z = await import("@zxing/library");
+        if (stopped) return;
+        const reader = new z.MultiFormatReader();
+        const hints = new Map();
+        hints.set(z.DecodeHintType.POSSIBLE_FORMATS, [z.BarcodeFormat.CODE_128]);
+        hints.set(z.DecodeHintType.TRY_HARDER, true);
+        reader.setHints(hints);
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d", { willReadFrequently: true });
+        if (!ctx) throw new Error("Canvas");
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: front ? "user" : "environment" },
+            width: { ideal: 1920 }, height: { ideal: 1080 } },
+          audio: false,
+        });
+        if (stopped) { stop(); return; }
+        preview.srcObject = stream;
+        await preview.play();
+        if (stopped) return;
+        setReady(true);
+        let last = "";
+        let count = 0;
+        function scan() {
+          if (stopped) return;
+          const w = preview.videoWidth;
+          const h = preview.videoHeight;
+          let id = "";
+          if (w && h && preview.readyState >= 2) {
+            const band = Math.max(1, Math.floor(h * 0.32));
+            if (canvas.width !== w || canvas.height !== band) {
+              canvas.width = w;
+              canvas.height = band;
+            }
+            try {
+              ctx!.drawImage(preview, 0, (h - band) / 2, w, band, 0, 0, w, band);
+              const rgba = ctx!.getImageData(0, 0, w, band).data;
+              const gray = new Uint8ClampedArray(w * band);
+              for (let i = 0, j = 0; i < gray.length; i++, j += 4) {
+                gray[i] = (rgba[j] + 2 * rgba[j + 1] + rgba[j + 2]) >> 2;
+              }
+              const source = new z.RGBLuminanceSource(gray, w, band);
+              const bitmap = new z.BinaryBitmap(new z.HybridBinarizer(source));
+              id = reader.decodeWithState(bitmap).getText().trim();
+            } catch {
+              // A missing or partially visible barcode is normal while framing.
+            }
+          }
+          if (/^[0-9]{1,15}$/.test(id) && Number(id) > 0) {
+            count = last === id ? count + 1 : 1;
+            last = id;
+            if (count >= 2) {
+              stop();
+              void latest.current.onRead(id);
+              return;
+            }
+          } else {
+            last = "";
+            count = 0;
+          }
+          timer = window.setTimeout(scan, 160);
+        }
+        scan();
+      } catch (err) {
+        if (stopped) return;
+        stop();
+        setReady(false);
+        const name = err instanceof Error ? err.name : "";
+        setProblem(name === "NotAllowedError"
+          ? "Browser မှာ Camera ကို Allow လုပ်ပြီး ပြန်စမ်းပါ။"
+          : name === "NotFoundError" ? "ကင်မရာ မတွေ့ပါ။ Staff ID ရိုက်ထည့်နိုင်ပါတယ်။"
+          : "ကင်မရာ ဖွင့်မရပါ။ အခြား App က ကင်မရာသုံးနေသလား စစ်ပြီး ပြန်စမ်းပါ။");
+      }
+    }
+    document.addEventListener("visibilitychange", visibility);
+    window.addEventListener("pagehide", leave);
+    void start();
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", visibility);
+      window.removeEventListener("pagehide", leave);
+    };
+  }, [front, attempt]);
+
+  function restart(switchLens: boolean) {
+    setProblem("");
+    setReady(false);
+    if (switchLens) setFront(value => !value);
+    else setAttempt(value => value + 1);
+  }
+
+  return (
+    <dialog ref={dialog} aria-label="Scan Staff Card"
+      onCancel={event => { event.preventDefault(); onClose(); }}
+      className="fixed inset-0 m-auto max-h-[94dvh] w-[min(94vw,640px)] overflow-y-auto rounded-3xl bg-slate-950 p-4 text-white shadow-xl backdrop:bg-black/75">
+      <header className="flex items-center justify-between gap-3 pb-3">
+        <h2 className="flex items-center gap-2 font-semibold"><ScanLine /> Scan Staff Card</h2>
+        <button type="button" aria-label="Close camera" className="grid size-12 place-items-center rounded-full bg-white/10" onClick={onClose}><X /></button>
+      </header>
+      <div className="relative grid h-[min(48dvh,350px)] place-items-center overflow-hidden rounded-2xl bg-black">
+        <video ref={video} muted playsInline autoPlay className="absolute inset-0 size-full object-contain" />
+        {ready && <div className="pointer-events-none absolute inset-x-[9%] top-[38%] h-[24%] rounded-lg border-2 border-sky-300 shadow-[0_0_0_100vmax_rgba(0,0,0,.40)]" />}
+        {!ready && <p role="status" className="relative px-5 text-center leading-8">{problem || "ကင်မရာ ဖွင့်နေပါသည်…"}</p>}
+      </div>
+      <p className="py-4 text-center text-sm leading-7 text-slate-200">Staff Card ရဲ့ Barcode ကို အလယ်မှာ အလျားလိုက်ထားပြီး ခဏငြိမ်ပေးပါ။</p>
+      <div className="grid grid-cols-2 gap-3">
+        <button type="button" className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-600" onClick={() => restart(!problem)}><SwitchCamera size={20} />{problem ? "ပြန်စမ်းရန်" : "Camera ပြောင်းရန်"}</button>
+        <button type="button" className="min-h-12 rounded-xl bg-white/10" onClick={onClose}>Staff ID ရိုက်ရန်</button>
+      </div>
+    </dialog>
+  );
+}
+
