@@ -1,6 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
-import { get, put, BlobAccessError, BlobClientTokenExpiredError, BlobPreconditionFailedError, BlobServiceRateLimited, BlobStoreNotFoundError, BlobStoreSuspendedError } from "@vercel/blob";
+import { get, put, head, BlobAccessError, BlobClientTokenExpiredError, BlobPreconditionFailedError, BlobServiceRateLimited, BlobStoreNotFoundError, BlobStoreSuspendedError } from "@vercel/blob";
 import { createHash, randomBytes, createHmac, timingSafeEqual } from "node:crypto";
 import { authOrigin, authRequest } from "@/lib/auth";
 import { getSession } from "@/lib/session";
@@ -68,14 +68,25 @@ async function readRecord(shop: number) {
   const obj = await get(path(shop), {access:"private", useCache:false});
   if (!obj) return null;
   if (obj.statusCode !== 200 || !obj.stream) throw denied();
-  if (!obj.blob.etag) throw new POSApiError("Link version မရပါ။",503,"BLOB_ETAG_MISSING");
-  const record = await new Response(obj.stream).json() as Grant | null;
-  if (!record) return {record:null, etag:obj.blob.etag};
-  if (record.shop !== shop) throw denied();
-  return { record, etag: obj.blob.etag };
+  const raw=await new Response(obj.stream).text();
+  const record=JSON.parse(raw) as Grant | null;
+  if(record!==null && record.shop!==shop) throw denied();
+  return {record, snapshot:hash(raw)};
 }
-async function save(shop:number, record: Grant | null, etag?:string) {
-  // ETags are opaque: use the version from the same authoritative read as the record.
+async function save(shop:number, record: Grant | null, snapshot?:string) {
+  let etag:string | undefined;
+  if(snapshot){
+    // HEAD before re-reading. A change after HEAD fails ifMatch, and a prior
+    // change is detected by comparing the actual uncached JSON to the snapshot.
+    const meta=await head(path(shop)).catch(e=>storageError("HEAD",e));
+    if(!meta.etag) throw new POSApiError("Blob version မရပါ။",503,"BLOB_ETAG_MISSING");
+    const latest=await read(shop);
+    if(latest?.snapshot!==snapshot){
+      console.warn("[POS Share]",{stage:"SNAPSHOT",code:"LINK_CHANGED"});
+      throw new POSApiError("Link ပြောင်းထားပါသည်။",409,"LINK_CHANGED");
+    }
+    etag=meta.etag;
+  }
   await put(path(shop), JSON.stringify(record), {
     access:"private", addRandomSuffix:false, contentType:"application/json", cacheControlMaxAge:60,
     ...(etag ? {allowOverwrite:true,ifMatch:etag} : {allowOverwrite:false}),
@@ -122,7 +133,7 @@ export async function manageShare(action:string, staffId:number | null, password
       let failure:unknown;
       try {
         // Replace the grant with JSON null. No token survives and stale writers lose their ETag.
-        await save(shop,null,current.etag);
+        await save(shop,null,current.snapshot);
       } catch(e){failure=e;}
       let after;
       try { after=await read(shop); } catch(e) { throw failure ?? e; }
@@ -158,14 +169,14 @@ export async function manageShare(action:string, staffId:number | null, password
     // Do not resurrect a candidate that was committed and then revoked while its response was lost.
     if (attempt>0 && (existing?.record
       ? !current?.record || !same(signature(current.record,"link"),signature(existing.record,"link"))
-      : current?.etag !== existing?.etag))
+      : current?.snapshot !== existing?.snapshot))
       throw new POSApiError("Link အခြေအနေပြောင်းသွားပါသည်။ ပြန်စစ်ပါ။",409,"LINK_CHANGED");
     if (current?.record && current.record.expires>Date.now()) {
       if (same(signature(current.record,"link"),signature(record,"link"))) return describe(current.record);
       throw new POSApiError("အသုံးပြုနေသော Link ရှိပါသည်။ အခြေအနေပြန်စစ်ပါ။",409,"ACTIVE_LINK");
     }
     let failure:unknown;
-    try { await save(shop,record,current?.etag); } catch(e) { failure=e; }
+    try { await save(shop,record,current?.snapshot); } catch(e) { failure=e; }
     try { current=await read(shop); } catch(e) { throw failure ?? e; }
     if (current?.record && same(signature(current.record,"link"),signature(record,"link"))) return describe(current.record);
     // A create-only collision can be reported as a generic SDK error. Inspect the winner first.
@@ -194,10 +205,10 @@ async function resolve(value:unknown, browser:boolean) {
     if (proof || !(same(part,signature(record,"link")) ||
         ((!record.paired || !!record.browserHash) && same(hash(part),record.secretHash)))) throw denied();
   }
-  return {record,etag:loaded.etag};
+  return {record,snapshot:loaded.snapshot};
 }
 export async function exchange(value:unknown) {
-  const {record,etag} = await resolve(value,false);
+  const {record,snapshot} = await resolve(value,false);
   const expires=new Date(record.expires);
   if(record.paired){
     const existing=(await cookies()).get(visitorCookie)?.value;
@@ -208,10 +219,10 @@ export async function exchange(value:unknown) {
   }
   const nonce = fresh();
   const cookie=[record.shop,nonce,signature(record,"browser",nonce)].join(".");
-  let current={record,etag};
+  let current={record,snapshot};
   for(let attempt=0;attempt<3;attempt++) {
     let failure:unknown;
-    try { await save(record.shop,{...current.record,paired:true,browserHash:hash(cookie)},current.etag); }
+    try { await save(record.shop,{...current.record,paired:true,browserHash:hash(cookie)},current.snapshot); }
     catch(e) { failure=e; }
     let after;
     try { after=await resolve(value,false); } catch(e) { throw failure ?? e; }
@@ -222,6 +233,7 @@ export async function exchange(value:unknown) {
     }
     if (failure && (!retryable(failure) || attempt===2)) throw failure;
     current=after;
+    if(attempt<2) await new Promise(done=>setTimeout(done,150*(attempt+1)));
     if(attempt===2) throw new POSApiError("ချိတ်ဆက်မှုကို အတည်မပြုနိုင်ပါ။ ပြန်စစ်ပါ။",503,"PAIR_NOT_CONFIRMED");
   }
   return {value:cookie,expires};
@@ -241,7 +253,7 @@ export async function authorize(value:string | undefined) {
     for(let attempt=0;attempt<3;attempt++) {
       if (!same(signature(current.record,"link"),signature(g,"link"))) throw denied();
       let failure:unknown;
-      try { await save(g.shop,{...current.record,sealed:sealSession(updated)},current.etag); }
+      try { await save(g.shop,{...current.record,sealed:sealSession(updated)},current.snapshot); }
       catch(e) { failure=e; }
       // A revoke wins over an in-flight refresh, including a lost write response.
       current=await resolve(value,true);
@@ -262,4 +274,5 @@ export async function authorize(value:string | undefined) {
   if (!same(signature(final.record,"link"),signature(g,"link"))) throw denied();
   return {staff,token:s.token,expires:g.expires,binding:hash(value!)};
 }
+
 
