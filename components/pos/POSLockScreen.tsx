@@ -440,7 +440,7 @@ function StaffCamera({ onClose, onRead }: CameraProps) {
         stream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: { ideal: front ? "user" : "environment" },
-            width: { ideal: 1280 }, height: { ideal: 720 },
+            width: { ideal: 1920 }, height: { ideal: 1080 },
             frameRate: { ideal: 30 },
           },
           audio: false,
@@ -474,29 +474,35 @@ function StaffCamera({ onClose, onRead }: CameraProps) {
         if (!ctx) throw new Error("Canvas");
         let frame = 0;
         let gray = new Uint8ClampedArray(0);
-        const offsets = [0, -0.075, 0, 0.075];
+        const offsets = [0, -0.13, 0.13, 0, -0.25, 0.25, -0.065, 0.065, 0, -0.19, 0.19];
         const scan = () => {
           if (stopped) return;
           const w = preview.videoWidth;
           const h = preview.videoHeight;
           if (w && h && preview.readyState >= 2) {
-            // Scan a few lines across the bars, alternating above and below center.
-            const band = Math.min(64, h);
+            // Map the centered object-cover viewport back to native camera pixels.
+            const boxW = preview.clientWidth || w;
+            const boxH = preview.clientHeight || h;
+            const scale = Math.max(boxW / w, boxH / h);
+            const visibleH = boxH / scale;
+            const visibleW = Math.min(w, Math.round(boxW / scale));
+            const left = Math.floor((w - visibleW) / 2);
+            const band = Math.min(72, h);
             const offset = offsets[frame++ % offsets.length];
-            const top = Math.max(0, Math.min(h - band, Math.round((h - band) / 2 + h * offset)));
-            if (canvas.width !== w || canvas.height !== band) {
-              canvas.width = w;
+            const top = Math.max(0, Math.min(h - band, Math.round((h - band) / 2 + visibleH * offset)));
+            if (canvas.width !== visibleW || canvas.height !== band) {
+              canvas.width = visibleW;
               canvas.height = band;
             }
-            if (gray.length !== w * band) gray = new Uint8ClampedArray(w * band);
+            if (gray.length !== visibleW * band) gray = new Uint8ClampedArray(visibleW * band);
             let id = "";
             try {
-              ctx.drawImage(preview, 0, top, w, band, 0, 0, w, band);
-              const rgba = ctx.getImageData(0, 0, w, band).data;
+              ctx.drawImage(preview, left, top, visibleW, band, 0, 0, visibleW, band);
+              const rgba = ctx.getImageData(0, 0, visibleW, band).data;
               for (let i = 0, j = 0; i < gray.length; i++, j += 4) {
                 gray[i] = (rgba[j] + 2 * rgba[j + 1] + rgba[j + 2]) >> 2;
               }
-              const source = new z.RGBLuminanceSource(gray, w, band);
+              const source = new z.RGBLuminanceSource(gray, visibleW, band);
               const bitmap = new z.BinaryBitmap(new z.HybridBinarizer(source));
               const result = reader.decodeWithState(bitmap);
               if (result.getBarcodeFormat() === z.BarcodeFormat.CODE_128) {
@@ -548,17 +554,27 @@ function StaffCamera({ onClose, onRead }: CameraProps) {
   return (
     <dialog ref={dialog} aria-label="Scan Staff Card"
       onCancel={event => { event.preventDefault(); onClose(); }}
-      className="fixed inset-0 m-auto max-h-[94dvh] w-[min(94vw,640px)] overflow-y-auto rounded-3xl bg-slate-950 p-4 text-white shadow-xl backdrop:bg-black/75">
+      className="fixed inset-0 m-auto max-h-[100dvh] max-w-none w-[min(100vw,1120px)] overflow-y-auto sm:rounded-3xl bg-slate-950 p-3 sm:p-4 text-white shadow-xl backdrop:bg-black/75">
       <header className="flex items-center justify-between gap-3 pb-3">
         <h2 className="flex items-center gap-2 font-semibold"><ScanLine /> Scan Staff Card</h2>
         <button type="button" aria-label="Close camera" className="grid size-12 place-items-center rounded-full bg-white/10" onClick={onClose}><X /></button>
       </header>
-      <div className="relative grid h-[min(48dvh,350px)] place-items-center overflow-hidden rounded-2xl bg-black">
-        <video ref={video} muted playsInline autoPlay className="absolute inset-0 size-full object-contain" />
-        {ready && <div className="pointer-events-none absolute inset-x-[9%] top-[38%] h-[24%] rounded-lg border-2 border-sky-300 shadow-[0_0_0_100vmax_rgba(0,0,0,.40)]"><span className="absolute inset-x-1 top-1/2 h-px bg-sky-300/80" /></div>}
+      <div className="relative grid h-[clamp(180px,calc(100dvh_-_224px),740px)] [@media(max-height:500px)]:h-[calc(100dvh_-_150px)] place-items-center overflow-hidden rounded-2xl bg-black">
+        <video ref={video} muted playsInline autoPlay className="absolute inset-0 size-full object-cover" />
+        {ready && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center [container-type:size]">
+            <div className="relative h-[60%] w-[90%] max-w-[106cqh] rounded-3xl border-2 border-sky-200/80 shadow-[0_0_0_100vmax_rgba(2,6,23,.48)]">
+              <div className="absolute inset-x-4 top-1/2 h-px bg-sky-300/70" />
+              <div className="absolute -left-1 -top-1 size-10 rounded-tl-3xl border-l-4 border-t-4 border-sky-300" />
+              <div className="absolute -right-1 -top-1 size-10 rounded-tr-3xl border-r-4 border-t-4 border-sky-300" />
+              <div className="absolute -bottom-1 -left-1 size-10 rounded-bl-3xl border-b-4 border-l-4 border-sky-300" />
+              <div className="absolute -bottom-1 -right-1 size-10 rounded-br-3xl border-b-4 border-r-4 border-sky-300" />
+            </div>
+          </div>
+        )}
         {!ready && <p role="status" className="relative px-5 text-center leading-8">{problem || "ကင်မရာ ဖွင့်နေပါသည်…"}</p>}
       </div>
-      <p className="py-4 text-center text-sm leading-7 text-slate-200">Barcode တစ်ခုလုံးကို အပြာလိုင်းပေါ် အလျားလိုက်ထားပါ။ မှုန်နေရင် ကတ်ကို နည်းနည်းခွာပါ။</p>
+      <p className="py-3 text-center text-sm leading-7 text-slate-200 [@media(max-height:500px)]:hidden">ကတ်ပေါ်က Barcode တစ်ခုလုံးကို ဘောင်ထဲမှာ အလျားလိုက်ထားပါ။ မှုန်နေရင် ကတ်ကို နည်းနည်းခွာပါ။</p>
       <div className="grid grid-cols-2 gap-3">
         <button type="button" className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-600" onClick={() => restart(!problem)}><SwitchCamera size={20} />{problem ? "ပြန်စမ်းရန်" : "Camera ပြောင်းရန်"}</button>
         <button type="button" className="min-h-12 rounded-xl bg-white/10" onClick={onClose}>Staff ID ရိုက်ရန်</button>
@@ -566,5 +582,6 @@ function StaffCamera({ onClose, onRead }: CameraProps) {
     </dialog>
   );
 }
+
 
 
