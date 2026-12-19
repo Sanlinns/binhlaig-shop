@@ -1,3 +1,4 @@
+import FaceSettings from "@/components/face/FaceSettings";
 import POSSharePanel from "./POSSharePanel";
 import Link from "next/link";
 
@@ -97,6 +98,7 @@ export default function SettingsPage() {
       </div>
 
       <POSSharePanel />
+      <FaceSettings />
 
       {/* SETTINGS GRID */}
 
