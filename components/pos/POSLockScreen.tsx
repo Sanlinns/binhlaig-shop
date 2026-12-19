@@ -197,7 +197,7 @@ export default function POSLockScreen({
             )}
           </div>
 
-          <FaceUnlockDialog />
+          <FaceUnlockDialog sharedTerminal={requiredStaffId != null} />
 
           <form
             onSubmit={submit}

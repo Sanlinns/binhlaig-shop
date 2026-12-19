@@ -1,2 +1,2 @@
 import { faceStatusResponse } from "@/lib/face/server";
-export const GET = faceStatusResponse;
+export async function GET(request: Request) { return faceStatusResponse(request); }

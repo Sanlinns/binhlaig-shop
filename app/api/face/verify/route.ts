@@ -1,2 +1,2 @@
-import { faceUnavailableResponse } from "@/lib/face/server";
-export async function POST(request: Request) { return faceUnavailableResponse(request, false); }
+import { faceMutationResponse } from "@/lib/face/server";
+export async function POST(request: Request) { return faceMutationResponse(request, "verify"); }
