@@ -1,10 +1,11 @@
+import { moneyToMinor, moneyFromMinor } from "@/lib/pos/types";
+import { getShopDateKey as shopDateKey } from "@/lib/currency/timezone";
 import type {
   SalesReceipt,
   SalesFilter,
   SalesSummary,
 } from "./types";
 
-export const SHOP_TIMEZONE = "Asia/Yangon";
 
 export function formatMoney(value: number) {
   return new Intl.NumberFormat("en-US", {
@@ -18,7 +19,7 @@ export function formatQuantity(value: number) {
   }).format(Number(value) || 0);
 }
 
-export function dateKey(value: string | Date) {
+export function dateKey(value: string | Date, timezone: string) {
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
@@ -26,7 +27,7 @@ export function dateKey(value: string | Date) {
   }
 
   const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: SHOP_TIMEZONE,
+    timeZone: timezone,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -38,7 +39,7 @@ export function dateKey(value: string | Date) {
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
-export function formatDate(value: string) {
+export function formatDate(value: string, timezone: string) {
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
@@ -46,7 +47,7 @@ export function formatDate(value: string) {
   }
 
   return new Intl.DateTimeFormat("en-GB", {
-    timeZone: SHOP_TIMEZONE,
+    timeZone: timezone,
     year: "numeric",
     month: "short",
     day: "2-digit",
@@ -78,8 +79,10 @@ export function getPaymentLabel(method: string) {
 
 export function filterSales(
   receipts: SalesReceipt[],
-  filter: SalesFilter
+  filter: SalesFilter,
+  timezone: string
 ) {
+  const dateKey = (value: string | Date) => shopDateKey(value, { timezone });
   const now = new Date();
   const today = dateKey(now);
 
@@ -186,16 +189,16 @@ export function calculateSalesSummary(
     }
 
     summary.transactions += 1;
-    summary.revenue += amount;
+    summary.revenue = moneyFromMinor(moneyToMinor(summary.revenue) + moneyToMinor(amount));
 
     if (receipt.paymentMethod === "CASH") {
-      summary.cashRevenue += amount;
+      summary.cashRevenue = moneyFromMinor(moneyToMinor(summary.cashRevenue) + moneyToMinor(amount));
     } else if (
       receipt.paymentMethod === "MOBILE_PAY"
     ) {
-      summary.mobileRevenue += amount;
+      summary.mobileRevenue = moneyFromMinor(moneyToMinor(summary.mobileRevenue) + moneyToMinor(amount));
     } else {
-      summary.otherRevenue += amount;
+      summary.otherRevenue = moneyFromMinor(moneyToMinor(summary.otherRevenue) + moneyToMinor(amount));
     }
   }
 
@@ -214,7 +217,8 @@ function escapeCSV(value: unknown) {
 }
 
 export function exportSalesCSV(
-  receipts: SalesReceipt[]
+  receipts: SalesReceipt[],
+  timezone: string
 ) {
   const columns = [
     "Receipt No",
@@ -229,7 +233,7 @@ export function exportSalesCSV(
 
   const rows = receipts.map((receipt) => [
     receipt.receiptNo,
-    formatDate(receipt.createdAt),
+    formatDate(receipt.createdAt, timezone),
     getCashier(receipt),
     receipt.paymentMethod,
     receipt.subtotal,
@@ -252,7 +256,7 @@ export function exportSalesCSV(
   const link = document.createElement("a");
 
   link.href = url;
-  link.download = `binhlaig-sales-${dateKey(new Date())}.csv`;
+  link.download = `binhlaig-sales-${dateKey(new Date(), timezone)}.csv`;
 
   document.body.appendChild(link);
   link.click();

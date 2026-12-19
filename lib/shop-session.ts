@@ -6,6 +6,7 @@ export const sessionCookie = "binhlaig_mini_shop_session";
 export const deviceCookie = "binhlaig_mini_shop_device";
 
 export type SessionData = {
+  currency?: import("./currency/config").ShopCurrency;
   version: 1;
   id: string;
   token: string;

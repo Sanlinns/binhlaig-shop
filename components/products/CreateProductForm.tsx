@@ -1,4 +1,7 @@
 "use client";
+import { useMoneyFormatter } from "@/components/currency/CurrencyProvider";
+import { CurrencyInput } from "@/components/currency/CurrencyInput";
+import { parseMoneyInput } from "@/lib/currency/money";
 
 import {
   useEffect,
@@ -169,9 +172,7 @@ const primaryButton =
   "text-white transition-colors " +
   "hover:bg-blue-700 disabled:opacity-50";
 
-const numberFormat = new Intl.NumberFormat("en-US", {
-  maximumFractionDigits: 2,
-});
+
 
 // Enable only after the deployed product-create API and stock migration
 // support three decimal places. This client flag is not authorization.
@@ -722,6 +723,8 @@ async function createProduct(
 }
 
 export default function CreateProductForm(props: CreateProductFormProps = {}) {
+  const { config: currency, formatMoney } = useMoneyFormatter();
+  const validateShopProduct = (product: ProductForm) => parseMoneyInput(product.product_price, currency) === null ? "ရောင်းဈေး မှန်ကန်စွာ ထည့်ပါ။" : validateForm(product);
   const purchaseMode = props.mode === "purchase";
   const initialMaster = props.mode === "purchase" ? props.initialMaster : undefined;
   const masterPurchase = Boolean(initialMaster);
@@ -869,7 +872,7 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
     if (masterPurchase && (process.env.NEXT_PUBLIC_PURCHASE_PENDING_PRICE_ENABLED !== "true" || form.master?.id !== initialMaster?.id || form.product_price !== "0" || form.product_discount !== "0")) {
       setError("Pending-price product creation is not enabled or master data changed."); return;
     }
-    const validation = validateForm(form);
+    const validation = validateShopProduct(form);
 
     if (validation) {
       setError(validation);
@@ -978,7 +981,7 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
     if (!pending.length) return;
 
     const invalidRows = pending.filter(
-      (row) => validateForm(row)
+      (row) => validateShopProduct(row)
     );
 
     if (invalidRows.length > 0) {
@@ -988,7 +991,7 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
             return row;
           }
 
-          const validation = validateForm(row);
+          const validation = validateShopProduct(row);
 
           return validation
             ? {
@@ -1521,25 +1524,9 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
 
                 {/* Selling price */}
                 <Field
-                  label={masterPurchase ? "Selling Price · Pending" : `ရောင်းဈေး / ${form.unit || "Unit"} *`}
+                  label={`${masterPurchase ? "Selling Price · Pending" : `ရောင်းဈေး / ${form.unit || "Unit"} *`} (${currency.currencySymbol})`}
                 >
-                  <input
-                    aria-label="Selling Price"
-                    readOnly={masterPurchase}
-                    required
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={form.product_price}
-                    placeholder="0.00"
-                    className={`${inputClass} text-right tabular-nums`}
-                    onChange={(event) =>
-                      setField(
-                        "product_price",
-                        event.target.value
-                      )
-                    }
-                  />
+                  <CurrencyInput aria-label={`Selling Price (${currency.currencySymbol})`} readOnly={masterPurchase} required value={form.product_price} placeholder={currency.currencyDecimalDigits ? "0.00" : "0"} className={`${inputClass} text-right tabular-nums`} onValueChange={value => setField("product_price", value)} />
                 </Field>
 
                 {/* Opening stock */}
@@ -1629,7 +1616,7 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                   </div>
 
                   <p className="mt-3 text-xl font-semibold text-amber-700 tabular-nums dark:text-amber-400">
-                    {numberFormat.format(
+                    {formatMoney(
                       retailStockValue
                     )}
                   </p>
@@ -1822,6 +1809,8 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                                 }
                               />}
                             </div>
+                          ) : field === "product_price" ? (
+                            <CurrencyInput aria-label={`Selling Price (${currency.currencySymbol}) ${index + 1}`} disabled={disabled} value={row.product_price} className={`${inputClass} min-w-28`} onValueChange={value => updateRow(row.id, "product_price", value)} />
                           ) : (
                             <input
                               aria-label={`${field} ${index + 1}`}
@@ -1838,7 +1827,7 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                               }
                               min="0"
                               step={field === "product_quantity_amount" ? openingStockStep(row.unit) : "0.01"}
-                              inputMode={field === "product_quantity_amount" || field === "product_price" || field === "product_discount" ? "decimal" : undefined}
+                              inputMode={field === "product_quantity_amount" || field === "product_discount" ? "decimal" : undefined}
                               className={`${inputClass} min-w-28`}
                               onChange={(event) =>
                                 updateRow(

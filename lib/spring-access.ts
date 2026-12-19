@@ -1,7 +1,7 @@
 import "server-only";
 import { AuthError, authRequest } from "./auth";
 
-export type SpringProfile = { id: number; shopId: number; username: string; role: string; businessType: string; active: boolean };
+export type SpringProfile = { id: number; shopId: number; username: string; role: string; businessType: string; active: boolean; region?: unknown; timezone?: unknown; currencyCode?: unknown; currencySymbol?: unknown; currencyDecimalDigits?: unknown; currencyPosition?: unknown };
 
 export async function validateSpringAccess(token: string, expectedShopId: number): Promise<SpringProfile> {
   const response = await authRequest("/api/me/profile", { headers: { Authorization: `Bearer ${token}`, Accept: "application/json" } });

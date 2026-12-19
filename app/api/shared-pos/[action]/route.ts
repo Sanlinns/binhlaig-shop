@@ -23,7 +23,7 @@ async function handle(req:Request,ctx:Params){
     const {action}=await ctx.params;
     const isPost=req.method==="POST";
     if (isPost) assertAuthOrigin(req);
-    if (!(isPost?["exchange","login","activity","logout","checkout"]:["products","session","receipt"]).includes(action))
+    if (!(isPost?["exchange","login","activity","logout","checkout"]:["products","session","receipt","currency"]).includes(action))
       return send({ok:false},405);
     const jar=await cookies();
     const clear=()=>jar.set(key,"",{...cookieOptions(),maxAge:0});
@@ -38,6 +38,7 @@ async function handle(req:Request,ctx:Params){
     const value=jar.get(visitorCookie)?.value;
     const grant=await authorize(value);
     const {staff,binding,token}=grant;
+    if(action==="currency") return send({currency:grant.currency});
     function write(login:number,now:number){
       const end=Math.min(grant.expires,now+POS_IDLE_TIMEOUT_MS);
       if(end<=Date.now())throw locked();
@@ -67,7 +68,7 @@ async function handle(req:Request,ctx:Params){
     }
     if(action==="checkout"){
       let first=true;
-      return await checkout(req,{token,verify:async()=>{
+      return await checkout(req,{token,currency:grant.currency,verify:async()=>{
         if (first) { first=false; return current(); }
         const fresh=await authorize(value);
         if(fresh.binding!==binding || fresh.staff.id!==staff.id || fresh.staff.role!==staff.role) throw locked();

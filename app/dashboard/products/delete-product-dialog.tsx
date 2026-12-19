@@ -1,5 +1,6 @@
 
 "use client";
+import { useMoneyFormatter } from "@/components/currency/CurrencyProvider";
 
 import {
   useEffect,
@@ -27,10 +28,7 @@ type Props = {
   onRefresh: () => void;
 };
 
-const number = new Intl.NumberFormat(
-  "en-US",
-  { maximumFractionDigits: 3 }
-);
+
 
 export default function DeleteProductDialog({
   product,
@@ -38,6 +36,7 @@ export default function DeleteProductDialog({
   onDeleted,
   onRefresh,
 }: Props) {
+  const { formatMoney } = useMoneyFormatter();
 
   const dialogRef =
     useRef<HTMLDialogElement>(null);
@@ -260,7 +259,7 @@ export default function DeleteProductDialog({
             </span>
 
             <strong>
-              {number.format(product.price)} ကျပ်
+              {formatMoney(product.price)}
             </strong>
           </div>
 
@@ -270,7 +269,7 @@ export default function DeleteProductDialog({
             </span>
 
             <strong>
-              {number.format(product.stock)}
+              {new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 }).format(product.stock)}
               {" "}
               {product.unit}
             </strong>

@@ -1,4 +1,5 @@
 import "server-only";
+import { resolveAuthenticatedCurrency } from "@/lib/currency/server";
 import { cookies } from "next/headers";
 import { get, put, head, BlobAccessError, BlobClientTokenExpiredError, BlobPreconditionFailedError, BlobServiceRateLimited, BlobStoreNotFoundError, BlobStoreSuspendedError } from "@vercel/blob";
 import { createHash, randomBytes, createHmac, timingSafeEqual } from "node:crypto";
@@ -269,10 +270,11 @@ export async function authorize(value:string | undefined) {
   if (profile.id !== s.userId || !["ADMIN","OWNER"].includes(profile.role)) throw denied();
   const staff=await cashier(s.token,g.shop,g.staff.staffId);
   if (staff.id !== g.staff.id || staff.role !== g.staff.role) throw denied();
+  const currency=await resolveAuthenticatedCurrency(s.token,g.shop,profile,s.currency);
   // Recheck after upstream authentication/refresh so concurrent revocation fails closed.
   const final=await resolve(value,true);
   if (!same(signature(final.record,"link"),signature(g,"link"))) throw denied();
-  return {staff,token:s.token,expires:g.expires,binding:hash(value!)};
+  return {staff,token:s.token,currency,expires:g.expires,binding:hash(value!)};
 }
 
 

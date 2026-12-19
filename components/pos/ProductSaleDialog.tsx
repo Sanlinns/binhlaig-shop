@@ -1,6 +1,7 @@
-
 "use client";
 
+import { isMoneyEditingValue } from "@/lib/currency/money";
+import { useMoneyFormatter } from "@/components/currency/CurrencyProvider";
 import { useState } from "react";
 
 import {
@@ -19,7 +20,7 @@ import {
 import {
   type POSProduct,
   type SaleUnit,
-  formatMoney,
+
   moneyToMinor,
   moneyFromMinor,
   getQuantityPolicy,
@@ -132,6 +133,7 @@ export default function ProductSaleDialog({
   onClose,
   onConfirm,
 }: Props) {
+  const { config: currency, formatMoney } = useMoneyFormatter();
   const policy = getQuantityPolicy(product);
 
   const isViss = isVissUnit(product.unit);
@@ -1399,10 +1401,8 @@ export default function ProductSaleDialog({
               <div className="relative">
                 <input
                   id="selling-amount"
-                  type="number"
-                  inputMode="decimal"
-                  min="0.01"
-                  step="0.01"
+                  type="text"
+                  inputMode={currency.currencyDecimalDigits ? "decimal" : "numeric"}
                   readOnly={!priceEditable}
                   value={
                     priceEditable
@@ -1410,7 +1410,7 @@ export default function ProductSaleDialog({
                       : String(product.price)
                   }
                   onChange={(event) => {
-                    if (!priceEditable) {
+                    if (!priceEditable || !isMoneyEditingValue(event.target.value, currency)) {
                       return;
                     }
 
@@ -1436,7 +1436,7 @@ export default function ProductSaleDialog({
                     text-sm text-neutral-500
                   "
                 >
-                  ကျပ်
+                  {currency.currencySymbol}
                 </span>
               </div>
 
@@ -1452,7 +1452,7 @@ export default function ProductSaleDialog({
 
                 <span className="font-semibold">
                   {formatMoney(product.price)}
-                  {" "}ကျပ်
+
                 </span>
               </div>
 
@@ -1469,7 +1469,7 @@ export default function ProductSaleDialog({
 
                     <span>
                       {formatMoney(originalTotal)}
-                      {" "}ကျပ်
+
                     </span>
                   </div>
                 )}
@@ -1498,7 +1498,7 @@ export default function ProductSaleDialog({
 
                       {formatMoney(difference)}
 
-                      {" "}ကျပ်
+
                     </span>
                   </div>
                 )}
@@ -1594,9 +1594,6 @@ export default function ProductSaleDialog({
 
                     {" "}
 
-                    <span className="text-base">
-                      ကျပ်
-                    </span>
                   </p>
                 </div>
               </div>

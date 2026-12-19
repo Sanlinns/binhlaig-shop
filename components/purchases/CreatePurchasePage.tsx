@@ -1,4 +1,6 @@
 "use client";
+import { CurrencyInput } from "@/components/currency/CurrencyInput";
+import { useShopCurrency, useMoneyFormatter } from "@/components/currency/CurrencyProvider";
 
 import {
   useEffect,
@@ -45,7 +47,6 @@ import type {
 } from "@/lib/purchases/types";
 
 import {
-  money,
   readQuantity,
   getPurchaseQuantityPrecision,
   calculatePurchasePrice,
@@ -68,9 +69,6 @@ import {
    TYPES
 ======================================== */
 
-type Props = {
-  timezone: string;
-};
 
 type PriceMode = "unit" | "total";
 
@@ -442,28 +440,10 @@ function MoneyInput({
   disabled?: boolean;
   placeholder?: string;
 }) {
+  const currency = useShopCurrency();
   return (
     <div className="relative">
-      <input
-        type="number"
-        inputMode="decimal"
-        min="0"
-        step="0.01"
-        value={value}
-        disabled={disabled}
-        placeholder={placeholder}
-        onChange={(event) => {
-          onChange(event.target.value);
-        }}
-        className={`
-          ${input}
-          pr-12 text-right
-          font-medium tabular-nums
-          appearance-none
-          [&::-webkit-inner-spin-button]:appearance-none
-          [&::-webkit-outer-spin-button]:appearance-none
-        `}
-      />
+      <CurrencyInput value={value} disabled={disabled} placeholder={placeholder} onValueChange={onChange} className={`${input} pr-12 text-right font-medium tabular-nums`} />
 
       <span
         className="
@@ -473,7 +453,7 @@ function MoneyInput({
           text-xs text-neutral-500
         "
       >
-        ကျပ်
+        {currency.currencySymbol}
       </span>
     </div>
   );
@@ -483,9 +463,9 @@ function MoneyInput({
    CREATE PURCHASE PAGE
 ======================================== */
 
-export default function CreatePurchasePage({
-  timezone,
-}: Props) {
+export default function CreatePurchasePage() {
+  const { config: shopCurrency, formatMoney: money } = useMoneyFormatter();
+  const timezone = shopCurrency.timezone;
   const router = useRouter();
 
   const [products, setProducts] =
@@ -2389,7 +2369,7 @@ export default function CreatePurchasePage({
                         text-sm text-neutral-500
                       "
                     >
-                      ကျပ်
+                      {shopCurrency.currencySymbol}
                     </span>
                   </div>
                 </label>

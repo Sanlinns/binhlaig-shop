@@ -1,4 +1,6 @@
 "use client";
+import { useMoneyFormatter } from "@/components/currency/CurrencyProvider";
+
 
 import {
   Wallet,
@@ -8,7 +10,7 @@ import {
 } from "lucide-react";
 
 import type { SalesSummary } from "@/lib/sales/types";
-import { formatMoney } from "@/lib/sales/utils";
+
 
 interface Props {
   summary: SalesSummary;
@@ -17,6 +19,8 @@ interface Props {
 export default function SalesSummaryCards({
   summary,
 }: Props) {
+  const { formatMoney } = useMoneyFormatter();
+
   const cards = [
     {
       title: "စုစုပေါင်းရောင်းရငွေ",
@@ -28,7 +32,7 @@ export default function SalesSummaryCards({
     },
     {
       title: "အရောင်းဘောင်ချာ",
-      value: formatMoney(summary.transactions),
+      value: summary.transactions.toLocaleString("en-US"),
       icon: ReceiptText,
       color: "text-blue-600 dark:text-blue-400",
       bg: "bg-blue-500/10",
@@ -96,7 +100,7 @@ export default function SalesSummaryCards({
 
                   {card.currency && (
                     <span className="ml-1 text-[9px] font-normal">
-                      ကျပ်
+
                     </span>
                   )}
                 </p>
@@ -110,7 +114,7 @@ export default function SalesSummaryCards({
         <p className="text-[10px] text-neutral-500">
           အခြားငွေပေးချေမှု:
           {" "}
-          {formatMoney(summary.otherRevenue)} ကျပ်
+          {formatMoney(summary.otherRevenue)}
         </p>
       )}
     </div>

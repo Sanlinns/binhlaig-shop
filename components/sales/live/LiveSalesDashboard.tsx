@@ -1,4 +1,7 @@
 "use client";
+import { formatShopDate } from "@/lib/currency/timezone";
+import { useMoneyFormatter } from "@/components/currency/CurrencyProvider";
+
 
 import {
   useState,
@@ -30,11 +33,8 @@ import {
 } from "@/lib/sales/live";
 
 import {
-  formatMoney,
-  formatDate,
   getCashier,
   getPaymentLabel,
-  SHOP_TIMEZONE,
 } from "@/lib/sales/utils";
 
 interface Props {
@@ -48,6 +48,9 @@ export default function LiveSalesDashboard({
   initialData,
   initialTime,
 }: Props) {
+  const { config: currency, formatMoney } = useMoneyFormatter();
+  const formatDate = (value: string) => formatShopDate(value, currency);
+
   const [data, setData] = useState(initialData);
   const [live, setLive] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -255,12 +258,13 @@ export default function LiveSalesDashboard({
   const stats = useMemo(() => {
     return calculateLiveSales(
       data.receipts,
-      new Date(minuteKey + ":00Z")
+      new Date(minuteKey + ":00Z"),
+      currency.timezone
     );
-  }, [data.receipts, minuteKey]);
+  }, [data.receipts, minuteKey, currency.timezone]);
 
   const clock = new Intl.DateTimeFormat("en-GB", {
-    timeZone: SHOP_TIMEZONE,
+    timeZone: currency.timezone,
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
@@ -269,7 +273,7 @@ export default function LiveSalesDashboard({
 
   const lastUpdateTime =
     new Intl.DateTimeFormat("en-GB", {
-      timeZone: SHOP_TIMEZONE,
+      timeZone: currency.timezone,
       hour: "2-digit",
       minute: "2-digit",
       second: "2-digit",
@@ -437,7 +441,7 @@ export default function LiveSalesDashboard({
             ? "Auto refresh · 5 seconds"
             : "Auto refresh paused"}
           {" · "}
-          {SHOP_TIMEZONE}
+          {currency.timezone}
         </span>
       </div>
 
@@ -651,7 +655,7 @@ export default function LiveSalesDashboard({
                         )}
 
                         <span className="ml-1 text-[9px] font-normal text-neutral-400">
-                          ကျပ်
+
                         </span>
                       </td>
                     </tr>

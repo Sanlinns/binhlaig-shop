@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 
 import type { SalesReceipt } from "@/lib/sales/types";
-import { formatMoney } from "@/lib/sales/utils";
+import { useMoneyFormatter } from "@/components/currency/CurrencyProvider";
 
 interface Props {
   receipt: SalesReceipt | null;
@@ -27,6 +27,7 @@ export default function DeleteReceiptDialog({
   onClose,
   onConfirm,
 }: Props) {
+  const { formatMoney } = useMoneyFormatter();
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -149,7 +150,7 @@ export default function DeleteReceiptDialog({
               </span>
 
               <span className="font-semibold tabular-nums text-red-500">
-                {formatMoney(receipt.grandTotal)} ကျပ်
+                {formatMoney(receipt.grandTotal)}
               </span>
             </div>
           </section>

@@ -1,4 +1,5 @@
 import "server-only";
+import { resolveAuthenticatedCurrency } from "./currency/server";
 import { connection } from "next/server";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -12,14 +13,16 @@ export async function getSession() {
   const jar = await cookies();
   const data = openSession(jar.get(sessionCookie)?.value, jar.get(deviceCookie)?.value);
   if (!data || data.accessExpiresAt <= Date.now()) return null;
+  let currency;
   try {
     const profile = await validateSpringAccess(data.token, data.shopId);
     if (profile.id !== data.userId || profile.username !== data.username) return null;
+    currency = await resolveAuthenticatedCurrency(data.token, data.shopId, profile, data.currency);
   } catch (error) {
     if (error instanceof AuthError && error.status === 401) return null;
     throw error;
   }
-  return { token: data.token, user: { id: String(data.userId), name: data.username }, session: { id: data.id, expiresAt: new Date(data.accessExpiresAt) }, shopId: data.shopId, businessType: data.businessType };
+  return { currency, token: data.token, user: { id: String(data.userId), name: data.username }, session: { id: data.id, expiresAt: new Date(data.accessExpiresAt) }, shopId: data.shopId, businessType: data.businessType };
 }
 
 export async function requireSession() {

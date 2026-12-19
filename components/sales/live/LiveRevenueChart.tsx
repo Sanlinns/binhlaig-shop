@@ -1,10 +1,12 @@
 "use client";
+import { useMoneyFormatter } from "@/components/currency/CurrencyProvider";
+
 
 import { useState } from "react";
 import { ChartNoAxesColumnIncreasing } from "lucide-react";
 
 import type { HourlyRevenue } from "@/lib/sales/live";
-import { formatMoney } from "@/lib/sales/utils";
+
 
 interface Props {
   data: HourlyRevenue[];
@@ -13,6 +15,8 @@ interface Props {
 export default function LiveRevenueChart({
   data,
 }: Props) {
+  const { formatMoney } = useMoneyFormatter();
+
   const [selectedHour, setSelectedHour] =
     useState<number | null>(null);
 
@@ -58,7 +62,7 @@ export default function LiveRevenueChart({
             </span>
 
             <span className="font-semibold text-emerald-500">
-              {formatMoney(selected.revenue)} ကျပ်
+              {formatMoney(selected.revenue)}
             </span>
 
             <span className="text-neutral-500">
@@ -131,8 +135,8 @@ export default function LiveRevenueChart({
                   <button
                     key={item.hour}
                     type="button"
-                    aria-label={`${item.label}: ${formatMoney(item.revenue)} MMK`}
-                    title={`${item.label}: ${formatMoney(item.revenue)} ကျပ်`}
+                    aria-label={`${item.label}: ${formatMoney(item.revenue)}`}
+                    title={`${item.label}: ${formatMoney(item.revenue)} `}
                     onMouseEnter={() =>
                       setSelectedHour(item.hour)
                     }

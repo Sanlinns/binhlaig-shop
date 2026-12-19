@@ -1,3 +1,6 @@
+import { getShopDateKey } from "@/lib/currency/timezone";
+import { SHOP_CURRENCIES } from "@/lib/currency/config";
+import { formatMoney } from "@/lib/currency/format";
 /* ========================================
    BIGINT CONSTANTS
 ======================================== */
@@ -22,13 +25,9 @@ const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 /* ========================================
    CURRENCY FORMAT
 ======================================== */
-export function money(amount: number, currency = "MMK"): string {
-  if (!Number.isFinite(amount)) return "—";
-  const formatted = new Intl.NumberFormat("en-US", {
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  }).format(amount);
-  return currency === "MMK" ? `${formatted} ကျပ်` : `${formatted} ${currency}`;
+export function money(amount: number, currency: string): string {
+  const config = Object.values(SHOP_CURRENCIES).find(c => c.currencyCode === currency);
+  return config ? formatMoney(amount, config) : "—";
 }
 
 /* ========================================
@@ -182,18 +181,6 @@ export function calculatePurchaseTotal(
 /* ========================================
    SHOP LOCAL DATE
 ======================================== */
-export function shopDate(timezone = "Asia/Yangon"): string {
-  const date = new Date();
-  let formatter: Intl.DateTimeFormat;
-  const options: Intl.DateTimeFormatOptions = { year: "numeric", month: "2-digit", day: "2-digit" };
-  try {
-    formatter = new Intl.DateTimeFormat("en-CA", { ...options, timeZone: timezone });
-  } catch {
-    formatter = new Intl.DateTimeFormat("en-CA", { ...options, timeZone: "Asia/Yangon" });
-  }
-  const parts = formatter.formatToParts(date);
-  const year = parts.find(part => part.type === "year")?.value;
-  const month = parts.find(part => part.type === "month")?.value;
-  const day = parts.find(part => part.type === "day")?.value;
-  return `${year}-${month}-${day}`;
+export function shopDate(timezone: string): string {
+  return getShopDateKey(new Date(), { timezone });
 }

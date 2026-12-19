@@ -1,4 +1,6 @@
 "use client";
+import { useMoneyFormatter } from "@/components/currency/CurrencyProvider";
+
 
 import {
   useMemo,
@@ -30,7 +32,6 @@ import {
   type StockFilter,
   getStockStatus,
   formatQuantity,
-  formatMoney,
   DEFAULT_LOW_STOCK,
 } from "@/lib/inventory/types";
 
@@ -101,6 +102,8 @@ function ProductImage({
 }: {
   product: InventoryProduct;
 }) {
+
+
   const [failed, setFailed] = useState(false);
 
   return (
@@ -142,6 +145,8 @@ function StockBadge({
   stock: number;
   threshold: number;
 }) {
+
+
   const status = getStockStatus(
     stock,
     threshold
@@ -170,6 +175,8 @@ export default function InventoryDashboard({
 }: {
   initialData: InventoryResponse;
 }) {
+  const { config: currency, formatMoney } = useMoneyFormatter();
+
   const [data, setData] =
     useState(initialData);
 
@@ -661,7 +668,7 @@ export default function InventoryDashboard({
             Updated{" "}
             {new Date(
               data.updatedAt
-            ).toLocaleString()}
+             ).toLocaleString("en-GB", { timeZone: currency.timezone })}
           </span>
         </div>
 
@@ -1046,7 +1053,7 @@ export default function InventoryDashboard({
                     `}
                   >
                     {formatMoney(product.price)}
-                    {" "}ကျပ်
+                    {" "}
                   </td>
 
                   <td className={td}>
@@ -1318,7 +1325,7 @@ export default function InventoryDashboard({
                   {selectedProduct.stockTrackingStartedAt
                     ? new Date(
                       selectedProduct.stockTrackingStartedAt
-                    ).toLocaleString()
+                     ).toLocaleString("en-GB", { timeZone: currency.timezone })
                     : "—"}
                 </strong>
               </div>

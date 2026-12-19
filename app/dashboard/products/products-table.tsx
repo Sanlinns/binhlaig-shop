@@ -2,6 +2,7 @@
 "use client";
 
 import {
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -15,6 +16,7 @@ import type {
 } from "@tanstack/react-table";
 
 import {
+  Pencil,
   Trash2,
   Eye,
   CheckCircle2,
@@ -81,6 +83,7 @@ export default function ProductsTable({
 
   const router = useRouter();
 
+  const [editing,setEditing] = useState<ProductRow | null>(null);
   /* VIEW DIALOG */
 
   const dialog =
@@ -118,8 +121,8 @@ export default function ProductsTable({
   ] = useState<string[]>([]);
 
   const [
-    deleteSuccess,
-    setDeleteSuccess,
+    actionSuccess,
+    setActionSuccess,
   ] = useState("");
 
   /* ======================================
@@ -241,7 +244,7 @@ export default function ProductsTable({
       return;
     }
 
-    setDeleteSuccess("");
+    setActionSuccess("");
 
     setDeletingProduct(product);
   }
@@ -268,7 +271,7 @@ export default function ProductsTable({
       return [...previous, id];
     });
 
-    setDeleteSuccess(
+    setActionSuccess(
       `${productName} ဖျက်သိမ်းပြီးပါပြီ။`
     );
 
@@ -652,6 +655,15 @@ export default function ProductsTable({
 
           </button>
 
+          {!importAction && (
+            <button type="button" title="Edit Product" aria-label={row.original.name+" ပြင်ရန်"}
+              onClick={() => {setActionSuccess(""); setEditing(row.original);}}
+              className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border border-amber-300 px-2.5 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-50 dark:border-amber-800 dark:text-amber-300 dark:hover:bg-amber-950">
+              <Pencil size={15} />
+              <span className="hidden sm:inline">Edit</span>
+            </button>
+          )}
+
           {/* OFFICE REPORT IMPORT */}
 
           {importAction && (
@@ -798,7 +810,14 @@ export default function ProductsTable({
           DELETE SUCCESS MESSAGE
       ================================= */}
 
-      {deleteSuccess && (
+      {editing && <EditProduct key={editing.id} row={editing}
+        close={() => setEditing(null)}
+        saved={() => {
+          setEditing(null);
+          setActionSuccess("ကုန်ပစ္စည်း ပြင်ဆင်ပြီးပါပြီ။");
+          router.refresh();
+        }} />}
+      {actionSuccess && (
 
         <div
           role="status"
@@ -821,7 +840,7 @@ export default function ProductsTable({
           />
 
           <p className="min-w-0 flex-1">
-            {deleteSuccess}
+            {actionSuccess}
           </p>
 
           <button
@@ -830,7 +849,7 @@ export default function ProductsTable({
             aria-label="Dismiss notification"
 
             onClick={() =>
-              setDeleteSuccess("")
+              setActionSuccess("")
             }
 
             className="
@@ -1395,5 +1414,105 @@ export default function ProductsTable({
       )}
 
     </div>
+  );
+}
+
+
+function EditProduct({ row, close, saved }: {
+  row: ProductRow;
+  close: () => void;
+  saved: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const saving = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState("");
+  useEffect(() => {
+    const dialog = ref.current!;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+
+  const original = {
+    product_name: row.name.trim(),
+    sku: row.code.trim(),
+    barcode: row.barcode?.trim() ?? "",
+    category: row.category.trim(),
+    product_price: String(row.price),
+  };
+  const fields = [
+    ["product_name","ကုန်ပစ္စည်းအမည်"],
+    ["sku","SKU"],
+    ["barcode","Barcode"],
+    ["category","အမျိုးအစား"],
+    ["product_price","ရောင်းစျေး"],
+  ] as const;
+
+  async function save(form: HTMLFormElement) {
+    if (saving.current) return;
+    const data = new FormData(form);
+    const changes: Record<string,string> = {};
+    for (const [key] of fields) {
+      const value = String(data.get(key) ?? "").trim();
+      if (value !== original[key]) changes[key] = value;
+    }
+    if (!Object.keys(changes).length) {
+      setProblem("အချက်အလက် ပြောင်းထားခြင်း မရှိသေးပါ။");
+      return;
+    }
+    saving.current = true;
+    setBusy(true);
+    setProblem("");
+    try {
+      const response = await fetch("/api/products/" + encodeURIComponent(row.id), {
+        method: "PUT",
+        headers: {"Content-Type":"application/json"},
+        body: JSON.stringify({original,changes}),
+        redirect: "error",
+      });
+      const result = await response.json();
+      if (!response.ok || result?.ok !== true) {
+        setProblem(result?.message || "သိမ်း၍ မရပါ။");
+        return;
+      }
+      saved();
+    } catch {
+      setProblem("သိမ်းပြီးမပြီး မသေချာပါ။ ထပ်မသိမ်းမီ စာရင်းပြန်စစ်ပါ။");
+    } finally {
+      saving.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <dialog ref={ref} aria-labelledby="edit-product-title"
+      onCancel={e => { e.preventDefault(); if (!saving.current) close(); }}
+      className="fixed inset-0 m-auto max-h-[92dvh] w-[min(94vw,540px)] overflow-y-auto rounded-2xl bg-white p-5 text-neutral-900 shadow-xl backdrop:bg-black/55 dark:bg-neutral-950 dark:text-white">
+      <form onSubmit={e => { e.preventDefault(); void save(e.currentTarget); }}>
+        <header className="mb-4 flex items-center justify-between gap-3">
+          <h2 id="edit-product-title" className="text-lg font-semibold">ကုန်ပစ္စည်း ပြင်ဆင်ရန်</h2>
+          <button type="button" disabled={busy} onClick={close} aria-label="ပိတ်ရန်" className="rounded-full p-2"><X size={20}/></button>
+        </header>
+        <fieldset disabled={busy} className="grid min-w-0 gap-4 sm:grid-cols-2">
+          {fields.map(([key,label]) => (
+            <label key={key} className={key === "product_name" ? "sm:col-span-2" : "min-w-0"}>
+              <span className="text-sm font-medium">{label}</span>
+              <input name={key} defaultValue={original[key]} autoComplete="off"
+                required={key==="product_name" || key==="product_price" || (key==="sku" && !!original.sku)}
+                maxLength={key==="product_name" ? 255 : key==="product_price" ? 13 : 64}
+                inputMode={key==="product_price" ? "decimal" : "text"}
+                pattern={key==="product_price" ? "[0-9]{1,10}([.][0-9]{1,2})?" : undefined}
+                className="mt-2 min-h-11 w-full rounded-lg border border-neutral-300 bg-transparent px-3 text-base outline-blue-500 dark:border-neutral-700" />
+            </label>
+          ))}
+        </fieldset>
+        <p className="mt-4 text-sm text-neutral-500 dark:text-neutral-400">လက်ကျန် {number.format(row.stock)} {row.unit} · လက်ကျန်ပြင်ရန် Inventory ကို သုံးပါ။</p>
+        {problem && <p role="alert" className="mt-4 text-sm text-red-600 dark:text-red-300">{problem}</p>}
+        <footer className="mt-5 flex justify-end gap-3">
+          <button disabled={busy} type="button" onClick={close} className="min-h-11 rounded-lg border px-4">မလုပ်တော့ပါ</button>
+          <button disabled={busy} type="submit" className="min-h-11 rounded-lg bg-blue-600 px-5 font-medium text-white disabled:opacity-60">{busy?"သိမ်းနေသည်…":"သိမ်းမည်"}</button>
+        </footer>
+      </form>
+    </dialog>
   );
 }

@@ -39,6 +39,7 @@ export type ReceiptSettingInput = Pick<
 >;
 
 export type ReceiptPrintOptions = {
+  currencyTextFallback?: boolean;
   paperSize: ReceiptPaperSize;
   fontSize: number;
 
@@ -51,6 +52,7 @@ export type ReceiptPrintOptions = {
 };
 
 export const DEFAULT_PRINT_OPTIONS: ReceiptPrintOptions = {
+  currencyTextFallback: false,
   paperSize: "80mm",
   fontSize: 12,
 
@@ -97,6 +99,7 @@ export function readPrintOptions(
     }
 
     const keys = [
+      "currencyTextFallback",
       "showLogo",
       "showCashier",
       "showBarcode",

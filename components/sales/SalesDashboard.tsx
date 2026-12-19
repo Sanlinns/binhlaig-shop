@@ -1,4 +1,6 @@
 "use client";
+import { useShopCurrency } from "@/components/currency/CurrencyProvider";
+import { getShopDateKey } from "@/lib/currency/timezone";
 
 import {
   useState,
@@ -34,7 +36,6 @@ import {
   calculateSalesSummary,
   filterSales,
   exportSalesCSV,
-  dateKey,
 } from "@/lib/sales/utils";
 
 interface Props {
@@ -54,6 +55,8 @@ const paginationButton = `
 export default function SalesDashboard({
   initialData,
 }: Props) {
+  const currency = useShopCurrency();
+  const dateKey = (value: string | Date) => getShopDateKey(value, currency);
   const [receipts, setReceipts] = useState(
     initialData.receipts
   );
@@ -96,14 +99,14 @@ export default function SalesDashboard({
   =================================== */
 
   const filteredReceipts = useMemo(() => {
-    return filterSales(receipts, filter)
+    return filterSales(receipts, filter, currency.timezone)
       .filter((receipt) => receipt.status !== "VOIDED")
       .sort(
       (a, b) =>
         new Date(b.createdAt).getTime() -
         new Date(a.createdAt).getTime()
     );
-  }, [receipts, filter]);
+  }, [receipts, filter, currency.timezone]);
 
   /* ===================================
      SUMMARY
@@ -420,7 +423,7 @@ export default function SalesDashboard({
             onChange={handleFilterChange}
             onRefresh={refreshSales}
             onExport={() =>
-              exportSalesCSV(filteredReceipts)
+              exportSalesCSV(filteredReceipts, currency.timezone)
             }
             refreshing={refreshing || deleting}
             exportDisabled={

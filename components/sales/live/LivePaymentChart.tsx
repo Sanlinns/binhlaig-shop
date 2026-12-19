@@ -1,10 +1,12 @@
 "use client";
+import { useMoneyFormatter } from "@/components/currency/CurrencyProvider";
+
 
 import { useId } from "react";
 import { Wallet } from "lucide-react";
 
 import type { SalesSummary } from "@/lib/sales/types";
-import { formatMoney } from "@/lib/sales/utils";
+
 
 interface Props {
   summary: SalesSummary;
@@ -13,6 +15,8 @@ interface Props {
 export default function LivePaymentChart({
   summary,
 }: Props) {
+  const { formatMoney } = useMoneyFormatter();
+
   const gradientId = useId();
 
   const total =
@@ -132,7 +136,7 @@ export default function LivePaymentChart({
           </span>
 
           <span className="text-[9px] text-neutral-500">
-            MMK
+
           </span>
         </div>
       </div>

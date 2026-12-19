@@ -1,8 +1,8 @@
+import { moneyToMinor, moneyFromMinor } from "@/lib/pos/types";
+import { getShopDateKey } from "@/lib/currency/timezone";
 import type { SalesReceipt } from "./types";
 
 import {
-  dateKey,
-  SHOP_TIMEZONE,
   calculateSalesSummary,
 } from "./utils";
 
@@ -19,7 +19,7 @@ export interface TopSellingProduct {
   revenue: number;
 }
 
-export function getReceiptHour(value: string) {
+export function getReceiptHour(value: string, timezone: string) {
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
@@ -27,7 +27,7 @@ export function getReceiptHour(value: string) {
   }
 
   const hour = new Intl.DateTimeFormat("en-GB", {
-    timeZone: SHOP_TIMEZONE,
+    timeZone: timezone,
     hour: "2-digit",
     hourCycle: "h23",
   }).format(date);
@@ -37,8 +37,10 @@ export function getReceiptHour(value: string) {
 
 export function calculateLiveSales(
   receipts: SalesReceipt[],
-  now: Date = new Date()
+  now: Date = new Date(),
+  timezone: string
 ) {
+  const dateKey = (value: string | Date) => getShopDateKey(value, { timezone });
   const today = dateKey(now);
 
   const yesterday = dateKey(
@@ -104,11 +106,10 @@ export function calculateLiveSales(
   >();
 
   for (const receipt of todayReceipts) {
-    const hour = getReceiptHour(receipt.createdAt);
+    const hour = getReceiptHour(receipt.createdAt, timezone);
 
     if (hour >= 0 && hour < 24) {
-      hourly[hour].revenue +=
-        Number(receipt.grandTotal) || 0;
+      hourly[hour].revenue = moneyFromMinor(moneyToMinor(hourly[hour].revenue) + moneyToMinor(Number(receipt.grandTotal) || 0));
 
       hourly[hour].transactions += 1;
     }
@@ -123,7 +124,7 @@ export function calculateLiveSales(
       const existing = productMap.get(id);
 
       if (existing) {
-        existing.revenue += revenue;
+        existing.revenue = moneyFromMinor(moneyToMinor(existing.revenue) + moneyToMinor(revenue));
       } else {
         productMap.set(id, {
           id,

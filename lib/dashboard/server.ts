@@ -1,3 +1,5 @@
+import { moneyToMinor, moneyFromMinor } from "@/lib/pos/types";
+import { getShopDateKey } from "@/lib/currency/timezone";
 import "server-only";
 
 import {
@@ -8,9 +10,7 @@ import {
 import { loadSales } from "@/lib/sales/server";
 
 import {
-  dateKey,
   calculateSalesSummary,
-  SHOP_TIMEZONE,
 } from "@/lib/sales/utils";
 
 import type {
@@ -23,14 +23,7 @@ import type {
    HOUR FORMATTER
 ======================================== */
 
-const hourFormatter = new Intl.DateTimeFormat(
-  "en-GB",
-  {
-    timeZone: SHOP_TIMEZONE,
-    hour: "2-digit",
-    hourCycle: "h23",
-  }
-);
+
 
 /* ========================================
    LOAD DASHBOARD OVERVIEW
@@ -41,7 +34,9 @@ export async function loadDashboardOverview(): Promise<DashboardOverview> {
      AUTHENTICATION
   ======================================== */
 
-  const { token } = await getPOSSession();
+  const { token, currency } = await getPOSSession();
+  const dateKey = (value: string | Date) => getShopDateKey(value, currency);
+  const hourFormatter = new Intl.DateTimeFormat("en-GB", { timeZone: currency.timezone, hour: "2-digit", hourCycle: "h23" });
 
   /* ========================================
      LOAD SALES & PRODUCTS
@@ -208,11 +203,11 @@ for (const receipt of completed) {
 
   // Daily revenue.
 
-  dayPoint.revenue += amount;
+  dayPoint.revenue = moneyFromMinor(moneyToMinor(dayPoint.revenue) + moneyToMinor(amount));
 
   // Hourly revenue.
 
-  hourPoint.revenue += amount;
+  hourPoint.revenue = moneyFromMinor(moneyToMinor(hourPoint.revenue) + moneyToMinor(amount));
 
   hourPoint.transactions += 1;
 }
@@ -226,7 +221,7 @@ const hourly =
   weeklyMap.get(date)?.hourly ??
   createHourlyPoints();
 
- 
+
   /* ========================================
      TODAY HOURLY SALES
      00:00 - 23:59

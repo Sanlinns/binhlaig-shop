@@ -916,6 +916,12 @@ export default function ReceiptSettings({
               />
 
               <Toggle
+                title="ငွေကြေးကုဒ်ဖြင့် ပုံနှိပ်ရန် (THB / JPY / MMK)"
+                checked={options.currencyTextFallback === true}
+                onChange={value => updateOption("currencyTextFallback", value)}
+              />
+
+              <Toggle
                 title="Show Promotion"
                 checked={options.showPromotion}
                 onChange={(value) =>

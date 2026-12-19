@@ -3,11 +3,13 @@ import {
   type ReactNode,
 } from "react";
 
+import { CurrencyProvider } from "@/components/currency/CurrencyProvider";
 import { FloatingDock } from "@/components/ui/floating-dock";
 
 import { dashboardNavItems } from "@/components/sidebar/dashboardNavItems";
 
 import { requireSession } from "@/lib/session";
+import { AuthError } from "@/lib/auth";
 
 import DashboardHeader from "@/components/sidebar/dashboard-header";
 
@@ -32,10 +34,18 @@ export default function DashboardLayout({
 async function DashboardContent({
   children,
 }: Props) {
-  await requireSession();
+  let session;
+  let configurationError = "";
+  try {
+    session = await requireSession();
+  } catch (error) {
+    if (!(error instanceof AuthError) || error.code !== "SHOP_CURRENCY_CONFIGURATION") throw error;
+    configurationError = error.message;
+  }
+  if (!session) return <main role="alert" className="mx-auto max-w-lg p-8 text-red-600">{configurationError}</main>;
 
   return (
-    <DashboardShell
+    <CurrencyProvider key={session.session.id} config={session.currency}><DashboardShell
       header={<DashboardHeader />}
       dock={
         <>
@@ -67,7 +77,7 @@ async function DashboardContent({
       }
     >
       {children}
-    </DashboardShell>
+    </DashboardShell></CurrencyProvider>
   );
 }
 

@@ -1,3 +1,4 @@
+import { formatMoney } from "@/lib/currency/format";
 import { requireSession } from "@/lib/session";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
@@ -72,7 +73,7 @@ function ProductsLoading() {
 async function ProductsContent({
   searchParams,
 }: ProductsPageProps) {
-  const { token } = await requireSession();
+  const { token, currency } = await requireSession();
 
   const params = await searchParams;
   const query = typeof params.q === "string" ? params.q.trim().slice(0, 120) : "";
@@ -106,7 +107,7 @@ async function ProductsContent({
                   <tr key={product.id}>
                     <td>{product.product_name}</td>
                     <td>{product.barcode || "—"}</td>
-                    <td>{typeof product.product_price === "number" ? number.format(product.product_price) : "—"}</td>
+                    <td>{typeof product.product_price === "number" ? formatMoney(product.product_price, currency) : "—"}</td>
                     <td>{typeof quantity === "number" ? number.format(quantity) : "—"}</td>
                   </tr>
                 );

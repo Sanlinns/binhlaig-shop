@@ -1,4 +1,5 @@
 "use client";
+import { useMoneyFormatter } from "@/components/currency/CurrencyProvider";
 
 import {
   useEffect,
@@ -186,19 +187,7 @@ function nullable(value: string) {
   return value.trim() || null;
 }
 
-function formatMoney(value: string) {
-  if (!value.trim()) return "—";
 
-  const amount = Number(value);
-
-  if (!Number.isFinite(amount)) {
-    return "—";
-  }
-
-  return `${new Intl.NumberFormat("en-US", {
-    maximumFractionDigits: 2,
-  }).format(amount)} ကျပ်`;
-}
 
 /* ========================================
    SECTION HEADER
@@ -236,6 +225,8 @@ function SectionHeader({
 export default function CreateStaffPage({
   shopId,
 }: Props) {
+  const { config: currency, formatMoney: money } = useMoneyFormatter();
+  const formatMoney = (value: string) => money(value.trim() ? Number(value) : null);
   const router = useRouter();
 
   const [form, setForm] =
@@ -1513,7 +1504,7 @@ export default function CreateStaffPage({
                           text-xs text-neutral-500
                         "
                       >
-                        MMK
+                        {currency.currencyCode}
                       </span>
                     </div>
                   </div>

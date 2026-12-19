@@ -1,4 +1,9 @@
 "use client";
+import { formatShopDate } from "@/lib/currency/timezone";
+import { useShopCurrency } from "@/components/currency/CurrencyProvider";
+import { resolveReceiptCurrency } from "@/lib/currency/config";
+import { formatMoney as money } from "@/lib/currency/format";
+
 
 import { useEffect, useRef } from "react";
 import { Printer, X, ReceiptText } from "lucide-react";
@@ -6,9 +11,7 @@ import { Printer, X, ReceiptText } from "lucide-react";
 import type { SalesReceipt } from "@/lib/sales/types";
 
 import {
-  formatMoney,
   formatQuantity,
-  formatDate,
   getCashier,
   getPaymentLabel,
 } from "@/lib/sales/utils";
@@ -24,6 +27,11 @@ export default function ReceiptDetails({
   onClose,
   printMode,
 }: Props) {
+  const shopCurrency = useShopCurrency();
+  const currency = resolveReceiptCurrency(receipt as unknown as Record<string, unknown>, shopCurrency);
+  const formatMoney = (value: number) => money(value, currency);
+  const formatDate = (value: string) => formatShopDate(value, currency);
+
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -263,7 +271,7 @@ export default function ReceiptDetails({
                 </span>
 
                 <span>
-                  {formatMoney(receipt.subtotal)} ကျပ်
+                  {formatMoney(receipt.subtotal)}
                 </span>
               </div>
 
@@ -273,7 +281,7 @@ export default function ReceiptDetails({
                 </span>
 
                 <span>
-                  {formatMoney(receipt.taxAmount)} ကျပ်
+                  {formatMoney(receipt.taxAmount)}
                 </span>
               </div>
 
@@ -293,7 +301,7 @@ export default function ReceiptDetails({
                 </span>
 
                 <span className="text-xl font-bold text-emerald-600 dark:text-emerald-400">
-                  {formatMoney(receipt.grandTotal)} ကျပ်
+                  {formatMoney(receipt.grandTotal)}
                 </span>
               </div>
 
@@ -305,7 +313,7 @@ export default function ReceiptDetails({
                     </span>
 
                     <span>
-                      {formatMoney(receipt.cashGiven)} ကျပ်
+                      {formatMoney(receipt.cashGiven)}
                     </span>
                   </div>
 
@@ -315,7 +323,7 @@ export default function ReceiptDetails({
                     </span>
 
                     <span>
-                      {formatMoney(receipt.changeAmount)} ကျပ်
+                      {formatMoney(receipt.changeAmount)}
                     </span>
                   </div>
                 </>

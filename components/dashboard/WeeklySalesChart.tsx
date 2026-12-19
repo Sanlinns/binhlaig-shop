@@ -1,4 +1,5 @@
 "use client";
+import { useMoneyFormatter } from "@/components/currency/CurrencyProvider";
 
 import { useId, useState } from "react";
 
@@ -42,12 +43,7 @@ const DAY_COLORS = [
 
 const TODAY_COLOR = "#10B981";
 
-const moneyFormatter = new Intl.NumberFormat(
-  "en-US",
-  {
-    maximumFractionDigits: 2,
-  }
-);
+
 
 const compactFormatter = new Intl.NumberFormat(
   "en-US",
@@ -57,11 +53,7 @@ const compactFormatter = new Intl.NumberFormat(
   }
 );
 
-function formatMoney(value: number) {
-  return moneyFormatter.format(
-    Number.isFinite(value) ? value : 0
-  );
-}
+
 
 function formatCompact(value: number) {
   return compactFormatter.format(
@@ -102,6 +94,7 @@ export default function WeeklySalesChart({
   hourly,
   today,
 }: Props) {
+  const { config: currency, formatMoney } = useMoneyFormatter();
   const chartId = useId();
 
   const gradientId = chartId.replace(
@@ -471,7 +464,7 @@ export default function WeeklySalesChart({
                 ml-1 text-xs font-normal
               "
             >
-              ကျပ်
+
             </span>
           </p>
         </div>
@@ -518,7 +511,7 @@ export default function WeeklySalesChart({
               {formatMoney(todayRevenue)}
 
               <span className="ml-1">
-                ကျပ်
+
               </span>
             </p>
           </button>
@@ -613,7 +606,7 @@ export default function WeeklySalesChart({
                     ? activeHour?.revenue ?? 0
                     : activeDailyPoint?.revenue ??
                       0
-                )} ကျပ်`}
+                )} `}
           </span>
         </div>
       </div>
@@ -749,8 +742,8 @@ export default function WeeklySalesChart({
                         <button
                           key={item.date}
                           type="button"
-                          title={`${item.date}: ${formatMoney(item.revenue)} ကျပ်`}
-                          aria-label={`View hourly sales for ${item.date}: ${formatMoney(item.revenue)} MMK`}
+                          title={`${item.date}: ${formatMoney(item.revenue)} `}
+                          aria-label={`View hourly sales for ${item.date}: ${formatMoney(item.revenue)}`}
                           onClick={() =>
                             openDate(item.date)
                           }
@@ -867,8 +860,8 @@ export default function WeeklySalesChart({
                           key={item.hour}
                           type="button"
                           aria-pressed={isSelected}
-                          title={`${item.label}: ${formatMoney(item.revenue)} ကျပ်`}
-                          aria-label={`${item.label}: ${formatMoney(item.revenue)} MMK`}
+                          title={`${item.label}: ${formatMoney(item.revenue)} `}
+                          aria-label={`${item.label}: ${formatMoney(item.revenue)}`}
                           onClick={() =>
                             setSelectedHour(
                               item.hour
@@ -1141,7 +1134,7 @@ export default function WeeklySalesChart({
             >
               {formatMoney(
                 bestHour?.revenue ?? 0
-              )} ကျပ်
+              )}
             </p>
           </div>
         </div>
@@ -1167,7 +1160,7 @@ export default function WeeklySalesChart({
             : "နေ့ရက်တစ်ခုကို နှိပ်ပြီး နာရီအလိုက် ကြည့်ပါ။"}
         </span>
 
-        <span>MMK</span>
+        <span>{currency.currencyCode}</span>
       </footer>
     </section>
   );

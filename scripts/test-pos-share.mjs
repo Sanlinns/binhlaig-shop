@@ -31,7 +31,7 @@ const mocks={
  'server-only':{},'next/headers':{cookies:async()=>({get:k=>jar.has(k)?{value:jar.get(k)}:undefined,set:(k,v)=>jar.set(k,v)})},'next/server':{connection:async()=>{}},
  '@vercel/blob':blob,'@/lib/auth':{authOrigin:()=> 'https://minishop.binhlaig.com',authRequest:async()=>{},assertAuthOrigin:()=>{},AuthError:class extends Error{}},
  '@/lib/session':{getSession:async()=>({shopId:10,businessType:'MINI_SHOP',token:'owner',session:{id:'owner'},user:{id:7}})},
- '@/lib/spring-access':{validateSpringAccess:async()=>({id:7,username:'owner',role:'OWNER'})},
+ '@/lib/spring-access':{validateSpringAccess:async()=>({id:7,username:'owner',role:'OWNER',region:'MYANMAR'})},
  '@/lib/shop-session':{openSession:s=>JSON.parse(s),sealSession:JSON.stringify,tokenClaims:()=>({shopCode:'SHOP'}),cookieOptions:()=>({})},
  '@/lib/spring-sign-in':{springSignIn:async(_i,device)=>({...session,id:'shared-'+(++loginCount),deviceId:device}),refreshSession:async s=>{if(onRefresh)await onRefresh();return {...s,accessExpiresAt:now+3600000};}},
  './server':{POSApiError,springRequest:async()=>{if(onStaff)await onStaff();return [staff];}},
@@ -42,6 +42,8 @@ const mocks={
 };
 function load(file){const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require:k=>k==='node:crypto'?require(k):assertMock(k),process:{env:{SHOP_SESSION_SECRET:Buffer.alloc(32,1).toString('base64'),BLOB_READ_WRITE_TOKEN:'mock'}},Buffer,Response,Error,Date:Clock,console:{error:()=>{}},setTimeout});return exports;}
 function assertMock(k){assert.ok(k in mocks,'unexpected import '+k);return mocks[k];}
+mocks["./config"]=load("lib/currency/config.ts");
+mocks["@/lib/currency/server"]=load("lib/currency/server.ts");
 const share=load('lib/pos/share.ts');mocks['@/lib/pos/share']=share;
 const route=load('app/api/shared-pos/[action]/route.ts');
 const manage=(action,grantId)=>share.manageShare(action,123,'password',grantId);

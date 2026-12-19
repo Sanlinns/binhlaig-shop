@@ -1,4 +1,6 @@
 "use client";
+import { formatMoney as money } from "@/lib/currency/format";
+import { useMoneyFormatter } from "@/components/currency/CurrencyProvider";
 
 import { useEffect, useRef } from "react";
 
@@ -36,13 +38,14 @@ const sampleItems = [
   },
 ];
 
-const formatMoney = (value: number) =>
-  new Intl.NumberFormat("en-US").format(value);
+
 
 export default function ReceiptPreview({
   settings,
   options,
 }: Props) {
+  const { config: currency } = useMoneyFormatter();
+  const formatMoney = (value: number) => money(value, currency, options.currencyTextFallback);
   const barcodeRef = useRef<SVGSVGElement>(null);
 
   const isA4 = options.paperSize === "A4";
@@ -259,7 +262,7 @@ export default function ReceiptPreview({
           <span>TOTAL</span>
 
           <span className="tabular-nums">
-            {formatMoney(total)} ကျပ်
+            {formatMoney(total)}
           </span>
         </div>
 

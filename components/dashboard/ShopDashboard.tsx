@@ -1,4 +1,5 @@
 "use client";
+import { useMoneyFormatter } from "@/components/currency/CurrencyProvider";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -23,11 +24,11 @@ import type {
 } from "@/lib/dashboard/types";
 
 import {
-  formatMoney,
-  formatDate,
+
   getPaymentLabel,
 } from "@/lib/sales/utils";
 
+import { formatShopDate } from "@/lib/currency/timezone";
 import WeeklySalesChart from "./WeeklySalesChart";
 
 /* ========================================
@@ -41,8 +42,7 @@ const panel = `
   dark:bg-neutral-900/70
 `;
 
-const money = (amount: number) =>
-  `${formatMoney(amount)} ကျပ်`;
+
 
 /* ========================================
    QUICK ACCESS
@@ -90,6 +90,9 @@ export default function ShopDashboard({
 }: {
   initialData: DashboardOverview;
 }) {
+  const { config: currency, formatMoney } = useMoneyFormatter();
+  const money = formatMoney;
+  const formatDate = (value: string) => formatShopDate(value, currency);
   const [data, setData] =
     useState(initialData);
 
@@ -605,7 +608,7 @@ export default function ShopDashboard({
             {formatMoney(data.today.revenue)}
 
             <span className="ml-1 text-xs font-normal">
-              ကျပ်
+
             </span>
           </p>
 
@@ -644,7 +647,7 @@ export default function ShopDashboard({
                     sm:text-sm
                   "
                 >
-                  {formatMoney(item.value)}
+                  {item.label === "Receipts" ? item.value.toLocaleString("en-US") : formatMoney(item.value)}
                 </p>
               </div>
             ))}

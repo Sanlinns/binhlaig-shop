@@ -1,4 +1,5 @@
 "use client";
+import { useMoneyFormatter } from "@/components/currency/CurrencyProvider";
 
 import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -81,10 +82,7 @@ const roleOf = (staff: Staff) =>
   staff.role?.trim().toUpperCase() ||
   "UNKNOWN";
 
-const money = (value: number) =>
-  new Intl.NumberFormat("en-US", {
-    maximumFractionDigits: 2,
-  }).format(value);
+
 
 function getRoleColor(role: string) {
   switch (role.toUpperCase()) {
@@ -115,6 +113,7 @@ export default function StaffDashboard({
 }: {
   initialStaff: Staff[];
 }) {
+  const { formatMoney: money } = useMoneyFormatter();
   const [staff, setStaff] =
     useState(initialStaff);
 
@@ -1638,9 +1637,7 @@ export default function StaffDashboard({
                       "Salary",
                       viewing.salary == null
                         ? "—"
-                        : `${money(
-                            viewing.salary
-                          )} ကျပ်`,
+                        : money(viewing.salary),
                     ],
                   ].map(([label, value]) => (
                     <div

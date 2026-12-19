@@ -35,7 +35,7 @@ export interface ReceiptItem {
   lineTotal: number;
 }
 
-export interface SalesReceipt {
+export interface SalesReceipt extends Partial<Pick<import("@/lib/currency/config").ShopCurrency, "region" | "currencyCode" | "currencySymbol" | "currencyDecimalDigits" | "currencyPosition" | "timezone">> {
   id: number;
   receiptNo: string;
 

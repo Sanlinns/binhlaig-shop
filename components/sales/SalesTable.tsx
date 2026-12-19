@@ -1,4 +1,7 @@
 "use client";
+import { formatShopDate } from "@/lib/currency/timezone";
+import { useMoneyFormatter } from "@/components/currency/CurrencyProvider";
+
 
 
 import {
@@ -11,8 +14,6 @@ import {
 import type { SalesReceipt } from "@/lib/sales/types";
 
 import {
-  formatMoney,
-  formatDate,
   getCashier,
   getPaymentLabel,
 } from "@/lib/sales/utils";
@@ -44,6 +45,9 @@ export default function SalesTable({
   onDelete,
   canDelete,
 }: Props) {
+  const { config: currency, formatMoney } = useMoneyFormatter();
+  const formatDate = (value: string) => formatShopDate(value, currency);
+
   return (
     <div className="w-full overflow-auto">
       <table className="w-full min-w-[760px] border-collapse">
@@ -153,7 +157,7 @@ export default function SalesTable({
                 {formatMoney(receipt.grandTotal)}
 
                 <span className="ml-1 text-[9px] font-normal text-neutral-400">
-                  ကျပ်
+
                 </span>
               </td>
 

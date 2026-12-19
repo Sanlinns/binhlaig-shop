@@ -1,5 +1,6 @@
 
 "use client";
+import { useShopCurrency } from "@/components/currency/CurrencyProvider";
 
 import {
   useEffect,
@@ -136,7 +137,7 @@ function readAmount(
 
 function displayAmount(
   value: unknown,
-  currency = "MMK"
+  currency: string
 ): string {
   const amount = readAmount(value);
 
@@ -309,6 +310,7 @@ function PurchaseDialog({
   onClose: () => void;
   onUpdated: () => void;
 }) {
+  const shopCurrency = useShopCurrency();
   const [purchase, setPurchase] =
     useState<Purchase | null>(null);
 
@@ -469,7 +471,7 @@ function PurchaseDialog({
     readMoney(amount);
 
   const currency =
-    purchase?.currency || "MMK";
+    purchase?.currency || shopCurrency.currencyCode;
 
   const canPay =
     purchase !== null &&
@@ -1127,6 +1129,7 @@ function PurchaseDialog({
 ======================================== */
 
 export default function PurchaseDashboard() {
+  const shopCurrency = useShopCurrency();
   const [tab, setTab] =
     useState<DashboardTab>("overview");
 
@@ -1181,10 +1184,10 @@ export default function PurchaseDashboard() {
     useRef<HTMLElement>(null);
 
   const currency =
-    summary?.currency || "MMK";
+    summary?.currency || shopCurrency.currencyCode;
 
   const timezone =
-    summary?.timezone || "Asia/Yangon";
+    summary?.timezone || shopCurrency.timezone;
 
   /* ======================================
      LOAD DASHBOARD SUMMARY

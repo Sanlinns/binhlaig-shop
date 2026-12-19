@@ -50,7 +50,7 @@ const backend = http.createServer(async (req, res) => {
     lastLogin = { input, headers: req.headers };
     if (input.password !== " exact password ") return json(res, 401, { code: "INVALID_CREDENTIALS" });
     if (input.username === "plan") return json(res, 403, { code: "PLAN_EXPIRED" });
-    const result = issue(input.username === "short" ? "short" : "owner", input.username === "short" ? 15 : 180);
+    const result = issue(["short", "thai", "japan"].includes(input.username) ? input.username : "owner", input.username === "short" ? 15 : 180);
     if (input.username === "wrong") result.businessType = "SUPERMARKET";
     if (input.username === "missing") delete result.businessType;
     if (input.username === "expired") {
@@ -75,7 +75,7 @@ const backend = http.createServer(async (req, res) => {
   }
   const auth = tokens.get((req.headers.authorization || "").replace(/^Bearer /, ""));
   if (!auth || revoked.has(auth.sid)) return json(res, 401, {});
-  if (req.url === "/api/me/profile") return json(res, 200, { id: 7, shopId: auth.shopId, username: auth.username, role: auth.role, active: true, businessType: "MINI_SHOP" });
+  if (req.url === "/api/me/profile") return json(res, 200, { id: 7, shopId: auth.shopId, username: auth.username, role: auth.role, active: true, region: auth.username.startsWith("thai") ? "THAILAND" : auth.username === "japan" ? "JAPAN" : "MYANMAR", businessType: "MINI_SHOP" });
   if (req.url === "/api/auth/logout") {
     if (forceLogoutFailure) return json(res, 503, {});
     revoked.add(auth.sid); res.writeHead(204); return res.end();
@@ -193,6 +193,23 @@ async function login(jar = new Map(), username = "owner", password = " exact pas
     check((await request("/dashboard/products", { jar: expiredAccess })).status === 200, "expired access renews before Server Component render");
     const legacy = new Map(); await login(legacy, "short"); omitRefreshContract = true;
     check((await request("/api/auth/session", { jar: legacy })).status === 503, "missing idempotent refresh contract fails closed"); omitRefreshContract = false;
+    const regional = new Map();
+    for (const [username, code, zone] of [["thai", "THB", "Asia/Bangkok"], ["japan", "JPY", "Asia/Tokyo"], ["owner", "MMK", "Asia/Yangon"]]) {
+      check((await login(regional, username)).status === 200, "regional login " + code);
+      const currency = decrypt(regional.get(sessionName)).currency;
+      check(currency.currencyCode === code && currency.timezone === zone, "shop-scoped encrypted metadata " + code);
+      check((await request("/api/pos/products", { jar: regional })).status === 200, "navigation preserves " + code);
+    }
+    const thaiSession = new Map();
+    await login(thaiSession, "thai");
+    const thaiBefore = decrypt(thaiSession.get(sessionName));
+    thaiSession.set(sessionName, encrypt({ ...thaiBefore, accessExpiresAt: Date.now() - 1 }));
+    check((await request("/api/auth/session", { jar: thaiSession })).status === 200, "Thailand refresh succeeds");
+    check(decrypt(thaiSession.get(sessionName)).currency.currencyCode === "THB", "Thailand refresh preserves currency");
+    const regionalLogout = await request("/api/auth/logout", { jar: thaiSession, method: "POST" });
+    check(regionalLogout.status === 200 && !thaiSession.has(sessionName), "logout removes regional session");
+    check(after.currency.currencyCode === before.currency.currencyCode && after.currency.region === before.currency.region, "refresh preserves region and currency");
+    console.log("PASS regional authentication, refresh, navigation, logout and account switching");
     const staff = await request("/api/pos/staff/login", { jar, method: "POST", body: { staffId: 123 } });
     check(staff.status === 503 && (await staff.json()).code === "STAFF_AUTH_UNAVAILABLE", "staff selector fails closed without durable controls");
     check((await request("/api/pos/checkout", { jar, method: "POST", body: { requestId: "test-only" } })).status === 503 && mutationCount === 0, "checkout cannot bypass staff lock or mutate backend");

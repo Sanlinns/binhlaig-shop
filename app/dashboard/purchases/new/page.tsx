@@ -14,14 +14,7 @@ export default function NewPurchasePage() {
   return (
     <Suspense fallback={<PurchaseLoading />}>
       <PurchaseAccess>
-        {(session) => (
-          <CreatePurchasePage
-            timezone={
-              session.timezone ||
-              "Asia/Yangon"
-            }
-          />
-        )}
+        {() => <CreatePurchasePage />}
       </PurchaseAccess>
     </Suspense>
   );

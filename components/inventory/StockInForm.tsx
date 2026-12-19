@@ -1,4 +1,6 @@
 "use client";
+import { useMoneyFormatter } from "@/components/currency/CurrencyProvider";
+
 
 import {
   useMemo,
@@ -31,8 +33,7 @@ import {
   type StockInRequest,
   type StockInResponse,
   formatQuantity,
-  formatMoney,
-} from "@/lib/inventory/types";
+  } from "@/lib/inventory/types";
 
 /* ========================================
    DESIGN SYSTEM
@@ -126,6 +127,8 @@ function ProductImage({
   product: InventoryProduct;
   large?: boolean;
 }) {
+
+
   const [failed, setFailed] =
     useState(false);
 
@@ -171,6 +174,8 @@ export default function StockInForm({
 }: {
   initialData: InventoryResponse;
 }) {
+  const { formatMoney } = useMoneyFormatter();
+
   const [data, setData] =
     useState(initialData);
 
@@ -1319,7 +1324,7 @@ export default function StockInForm({
                   {formatMoney(
                     selectedProduct.price
                   )}
-                  {" "}ကျပ်
+                  {" "}
                 </p>
               </div>
 

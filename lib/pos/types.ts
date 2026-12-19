@@ -126,7 +126,7 @@ export type CheckoutRequest = {
    CHECKOUT RECEIPT
 ======================================== */
 
-export type CheckoutReceipt = {
+export type CheckoutReceipt = Partial<Pick<import("@/lib/currency/config").ShopCurrency, "region" | "currencyCode" | "currencySymbol" | "currencyDecimalDigits" | "currencyPosition" | "timezone">> & {
   id: number;
 
   receiptNo: string;

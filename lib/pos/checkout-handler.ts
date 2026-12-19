@@ -86,6 +86,7 @@ function jsonResponse(
 
 export async function checkout(request: Request, shared?: {
   token: string;
+  currency: import("@/lib/currency/config").ShopCurrency;
   verify: typeof requirePOSStaffSession;
 }) {
   const startedAt = Date.now();
@@ -111,7 +112,8 @@ export async function checkout(request: Request, shared?: {
 
     stage = "SESSION_VALIDATION";
 
-    const { token } = shared ?? await getPOSSession();
+    const { token, currency } = shared ?? await getPOSSession();
+    if (!currency) throw new POSApiError("Currency configuration missing", 409, "SHOP_CURRENCY_CONFIGURATION");
 
     /* =====================================
        STAFF SESSION VALIDATION

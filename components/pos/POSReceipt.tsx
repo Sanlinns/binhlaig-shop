@@ -1,5 +1,9 @@
 "use client";
 
+import { useShopCurrency } from "@/components/currency/CurrencyProvider";
+import { resolveReceiptCurrency } from "@/lib/currency/config";
+import { formatMoney } from "@/lib/currency/format";
+import { formatShopDate } from "@/lib/currency/timezone";
 import { useEffect, useRef } from "react";
 import JsBarcode from "jsbarcode";
 import type { ReceiptSetting, ReceiptPrintOptions } from "@/lib/receipt-settings/types";
@@ -30,14 +34,10 @@ export default function POSReceipt({ settings, options, receipt, cashierName, pa
     }
   }, [options.showBarcode, receipt.receiptNo]);
 
-  const digits = settings.currencyDecimalDigits;
-  const money = (value: number) => {
-    const number = new Intl.NumberFormat("en-US", {
-      maximumFractionDigits: typeof digits === "number" && digits >= 0 && digits <= 6 ? digits : 2,
-    }).format(value);
-    const symbol = settings.currencySymbol || settings.currencyCode || "ကျပ်";
-    return settings.currencyPosition?.toUpperCase() === "BEFORE" ? `${symbol} ${number}` : `${number} ${symbol}`;
-  };
+  const shopCurrency = useShopCurrency();
+  const metadata = receipt as CheckoutReceipt & Partial<import("@/lib/currency/config").ShopCurrency>;
+  const currency = resolveReceiptCurrency(metadata, shopCurrency);
+  const money = (value: number) => formatMoney(value, currency, options.currencyTextFallback);
   const row = { display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "6px" } as const;
   const divider = { border: 0, borderTop: "1px dashed #777", margin: "10px 0" };
   const date = new Date(receipt.createdAt);
@@ -55,7 +55,7 @@ export default function POSReceipt({ settings, options, receipt, cashierName, pa
         <hr style={divider} />
         <p style={{ fontWeight: 700 }}>SALES RECEIPT</p>
         <p>{receipt.receiptNo}</p>
-        {options.showDate && <p>{Number.isNaN(date.getTime()) ? receipt.createdAt : date.toLocaleString("en-GB", { timeZone: settings.region === "MYANMAR" ? "Asia/Yangon" : settings.region === "JAPAN" ? "Asia/Tokyo" : undefined })}</p>}
+        {options.showDate && <p>{Number.isNaN(date.getTime()) ? receipt.createdAt : formatShopDate(date, currency)}</p>}
       </div>
       {options.showCashier && <div style={row}><span>Cashier</span><span>{cashierName || "—"}</span></div>}
       {options.showPaymentMethod && <div style={row}><span>Payment</span><span>{paymentMethod}</span></div>}

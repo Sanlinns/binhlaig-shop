@@ -59,7 +59,7 @@ export async function getPOSSession() {
     throw error;
   }
   if (!session) throw new POSApiError("Session သက်တမ်းကုန်ဆုံးပါပြီ။ အကောင့်ပြန်ဝင်ပေးပါ။", 401, "SESSION_REQUIRED");
-  return { token: session.token, user: session.user };
+  return { token: session.token, user: session.user, currency: session.currency };
 }
 
 export function getSpringBase() {

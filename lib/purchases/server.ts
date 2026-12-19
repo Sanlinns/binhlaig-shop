@@ -49,10 +49,7 @@ export async function requirePurchaseSession() {
 
     shopId,
 
-    timezone:
-      typeof profile?.timezone === "string"
-        ? profile.timezone
-        : null,
+    timezone: session.currency.timezone,
   };
 }
 

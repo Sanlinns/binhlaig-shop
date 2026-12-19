@@ -1,4 +1,5 @@
 import "server-only";
+import { resolveAuthenticatedCurrency } from "./currency/server";
 import { AuthError, authOrigin, authRequest } from "./auth";
 import { validateSpringAccess } from "./spring-access";
 import { refreshRequestId, tokenClaims, type SessionData } from "./shop-session";
@@ -49,7 +50,9 @@ async function sessionFromResponse(response: Response, deviceId: string, previou
   }
   if (previous && !refreshToken) throw new AuthError("Refresh Cookie မရရှိပါ။ ပြန်ဝင်ပေးပါ။", 502, "REFRESH_COOKIE_MISSING");
   if (previous) expiresAt = Math.min(previous.expiresAt, expiresAt);
+  const currency = await resolveAuthenticatedCurrency(p.token, p.shopId, p, profile, previous?.currency);
   return {
+    currency,
     version: 1, id: claims.sid, token: p.token, refreshToken, expiresAt,
     accessExpiresAt: Math.min(claims.exp * 1000, expiresAt), userId: profile.id,
     username: profile.username, shopId: profile.shopId, businessType: "MINI_SHOP", role: profile.role, deviceId,
