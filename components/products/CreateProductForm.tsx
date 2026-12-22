@@ -14,6 +14,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import JsBarcode from "jsbarcode";
+import ProductBarcodeScanner from "@/components/pos/ProductBarcodeScanner";
 
 import {
   ArrowLeft,
@@ -109,6 +110,7 @@ type BulkRow = ProductForm & {
 };
 
 type FieldKey = keyof Omit<ProductForm, "master">;
+type BarcodeScanTarget = { kind: "single" } | { kind: "bulk"; id: string };
 
 const INITIAL_FORM: ProductForm = {
   sku: "",
@@ -771,6 +773,8 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
   const [form, setForm] = useState<ProductForm>(() => initialMaster ? applyMaster({ ...INITIAL_FORM, product_price: "0" }, initialMaster) : { ...INITIAL_FORM });
 
   const [rows, setRows] = useState<BulkRow[]>([]);
+  const [barcodeTarget, setBarcodeTarget] = useState<BarcodeScanTarget | null>(null);
+  const barcodeInputRef = useRef<HTMLInputElement>(null);
 
   const [image, setImage] =
     useState<File | null>(null);
@@ -829,6 +833,53 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
     }));
   }
 
+  // Reuse the POS full-frame camera scanner. Keep the original string,
+  // including leading zeros, rather than converting it to a number.
+  function openBarcodeCamera(target: BarcodeScanTarget) {
+    if (savingRef.current || busy || imageBusy || checking || pendingRef.current) return;
+    if (target.kind === "bulk" && !rows.some(row => row.id === target.id && row.status !== "success" && row.status !== "saving")) return;
+    setBarcodeTarget(target);
+  }
+
+  function closeBarcodeCamera() {
+    setBarcodeTarget(null);
+  }
+
+  function manualBarcodeEntry() {
+    const target = barcodeTarget;
+    setBarcodeTarget(null);
+    window.requestAnimationFrame(() => {
+      if (target?.kind === "bulk") document.getElementById(`bulk-barcode-${target.id}`)?.focus();
+      else barcodeInputRef.current?.focus();
+    });
+  }
+
+  function handleBarcodeRead(raw: string): string | null {
+    if (!barcodeTarget || savingRef.current || busy || imageBusy || checking || pendingRef.current) {
+      return "Product Form အခြေအနေ ပြောင်းသွားပါသည်။ ပြန်ဖွင့်ပြီး စမ်းပါ။";
+    }
+    const value = raw.trim();
+    if (!value || value.length > 64 || Array.from(value).some(char => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) {
+      return "Barcode အချက်အလက် မမှန်ပါ။ အခြား Barcode ပြန်ဖတ်ပါ။";
+    }
+    if (barcodeTarget.kind === "bulk") {
+      const targetId = barcodeTarget.id;
+      const row = rows.find(item => item.id === targetId);
+      if (!row || row.status === "success" || row.status === "saving") {
+        return "ဒီ Product Row ကို ပြင်ဆင်၍ မရတော့ပါ။";
+      }
+      if (rows.some(item => item.id !== row.id && item.barcode.trim() === value)) {
+        return "ဒီ Barcode ကို Bulk Product Row တစ်ခုတွင် အသုံးပြုပြီးပါပြီ။";
+      }
+      updateRow(row.id, "barcode", value);
+    } else {
+      setField("barcode", value);
+    }
+    setError("");
+    setBarcodeTarget(null);
+    return null;
+  }
+
   async function selectImage(file?: File) {
     if (!file || imageBusy) return;
 
@@ -851,7 +902,7 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
   }
 
   function changeMode(next: "single" | "bulk") {
-    if (busy || imageBusy) return;
+    if (busy || imageBusy || barcodeTarget) return;
 
     setMode(next);
     setError("");
@@ -867,7 +918,7 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
   ) {
     event.preventDefault();
 
-    if (savingRef.current || imageBusy || pendingRef.current) return;
+    if (savingRef.current || imageBusy || pendingRef.current || barcodeTarget) return;
 
     if (masterPurchase && (process.env.NEXT_PUBLIC_PURCHASE_PENDING_PRICE_ENABLED !== "true" || form.master?.id !== initialMaster?.id || form.product_price !== "0" || form.product_discount !== "0")) {
       setError("Pending-price product creation is not enabled or master data changed."); return;
@@ -972,7 +1023,7 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
 
   // Bulk create
   async function saveBulk() {
-    if (savingRef.current) return;
+    if (savingRef.current || barcodeTarget) return;
 
     const pending = rows.filter(
       (row) => row.status !== "success"
@@ -1308,9 +1359,12 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                   </Field>
 
                   <Field label="Barcode">
-                    <div className="flex gap-2">
+                    <div className="flex min-w-0 items-center gap-2">
                       <input
+                        ref={barcodeInputRef}
                         aria-label="Barcode"
+                        autoCapitalize="none"
+                        spellCheck={false}
                         autoComplete="off"
                         maxLength={64}
                         value={form.barcode}
@@ -1343,7 +1397,20 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                       >
                         <Barcode size={18} />
                       </button>
+
+                      <button
+                        type="button"
+                        title="Scan manufacturer barcode with camera"
+                        aria-label="Scan Barcode with Camera"
+                        className="grid size-11 shrink-0 place-items-center rounded-lg bg-blue-500/10 text-blue-600 transition-colors hover:bg-blue-500/20 focus-visible:outline-2 focus-visible:outline-blue-500 disabled:opacity-50 dark:text-blue-400"
+                        onClick={() => openBarcodeCamera({ kind: "single" })}
+                      >
+                        <Camera size={19} />
+                      </button>
                     </div>
+                    <p className="text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
+                      မူလ Barcode ရှိပါက Camera ဖြင့် ဖတ်ပါ သို့မဟုတ် ရိုက်ထည့်ပါ။ မရှိပါက Barcode Icon ဖြင့် ဖန်တီးပါ။
+                    </p>
                   </Field>
                 </div>
 
@@ -1809,6 +1876,24 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                                 }
                               />}
                             </div>
+                          ) : field === "barcode" ? (
+                            <div className="flex min-w-60 items-center gap-1.5">
+                              <input
+                                id={`bulk-barcode-${row.id}`}
+                                aria-label={`Barcode ${index + 1}`}
+                                disabled={disabled}
+                                value={row.barcode}
+                                autoComplete="off"
+                                autoCapitalize="none"
+                                spellCheck={false}
+                                maxLength={64}
+                                className={inputClass}
+                                onChange={event => updateRow(row.id, "barcode", event.target.value)}
+                                onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }}
+                              />
+                              <button type="button" disabled={disabled} title="Generate Barcode" aria-label={`Generate Barcode ${index + 1}`} className="grid size-11 shrink-0 place-items-center rounded-lg bg-neutral-100 hover:bg-neutral-200 disabled:opacity-50 dark:bg-white/10 dark:hover:bg-white/15" onClick={() => updateRow(row.id, "barcode", generateBarcode())}><Barcode size={18}/></button>
+                              <button type="button" disabled={disabled} title="Scan Barcode with Camera" aria-label={`Scan Barcode ${index + 1} with Camera`} className="grid size-11 shrink-0 place-items-center rounded-lg bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 disabled:opacity-50 dark:text-blue-400" onClick={() => openBarcodeCamera({ kind: "bulk", id: row.id })}><Camera size={19}/></button>
+                            </div>
                           ) : field === "product_price" ? (
                             <CurrencyInput aria-label={`Selling Price (${currency.currencySymbol}) ${index + 1}`} disabled={disabled} value={row.product_price} className={`${inputClass} min-w-28`} onValueChange={value => updateRow(row.id, "product_price", value)} />
                           ) : (
@@ -1916,6 +2001,15 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
           </div>
         </section>
       )}
+
+      {barcodeTarget && (
+        <ProductBarcodeScanner
+          onClose={closeBarcodeCamera}
+          onManual={manualBarcodeEntry}
+          onRead={handleBarcodeRead}
+        />
+      )}
     </div>
   );
 }
+

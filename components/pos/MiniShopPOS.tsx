@@ -6,7 +6,7 @@ import { terminalUrl } from "./terminal-url";
 import Image from "next/image";
 
 import { useState, useRef, useMemo, useEffect, useLayoutEffect, type FormEvent } from "react";
-import { Search, ScanLine, ShoppingCart, Package, Pencil, Trash2, Wallet, Banknote, Smartphone, RefreshCw, Loader2, CheckCircle2, AlertCircle, Printer, X, ChevronLeft, ChevronRight, LockKeyhole, Star, History, SlidersHorizontal } from "lucide-react";
+import { Search, Camera, ScanBarcode, ScanLine, ShoppingCart, Package, Pencil, Trash2, Wallet, Banknote, Smartphone, RefreshCw, Loader2, CheckCircle2, AlertCircle, Printer, X, ChevronLeft, ChevronRight, LockKeyhole, Star, History, SlidersHorizontal } from "lucide-react";
 import { type POSProduct, type CartItem, type PaymentMethod, type CheckoutReceipt, type CheckoutRequest,  getCartTotal, getLineTotal, moneyToMinor, moneyFromMinor, getOriginalLineTotal, hasPriceOverride, getEffectiveUnitPrice, getQuantityPolicy, getCartQuantityLabel, getReservedQuantityMinor, isValidCartItemQuantity, toCheckoutItems } from "@/lib/pos/types";
 import {
   isPyiUnit, toQuantityMinor, fromQuantityMinor,
@@ -92,6 +92,46 @@ function cartValidationError(items: POSCartLine[]) {
   const totalMinor = moneyToMinor(getCartTotal(items));
   return Number.isSafeInteger(totalMinor) && totalMinor > 0 ? null : "စုစုပေါင်း ရောင်းရငွေ မှားနေပါသည်။";
 }
+// B — Bottom Floating Capsule. Its position and size stay fixed while
+// only the icon alternates. The existing product scanner handles the click.
+function FloatingScanButton({ onClick, disabled }: { onClick: () => void; disabled: boolean }) {
+  const [showCamera, setShowCamera] = useState(true);
+
+  useEffect(() => {
+    if (disabled) return;
+    const timer = window.setInterval(() => {
+      setShowCamera(previous => !previous);
+    }, 10_000);
+    return () => window.clearInterval(timer);
+  }, [disabled]);
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-label="Camera ဖြင့် Barcode ဖတ်ရန်"
+      title="Scan product barcode"
+      className="relative isolate inline-flex h-[52px] w-[120px] shrink-0 touch-manipulation items-center justify-center gap-2 overflow-hidden rounded-full border border-white/20 bg-linear-to-br from-blue-500 via-blue-600 to-indigo-600 px-4 text-white shadow-[0_4px_20px_rgba(37,99,235,0.4)] transition-all duration-300 enabled:hover:shadow-[0_6px_26px_rgba(37,99,235,0.55)] enabled:active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none"
+    >
+      <span aria-hidden="true" className="pointer-events-none absolute inset-x-1 top-0 h-1/2 rounded-full bg-linear-to-b from-white/20 to-transparent"/>
+      <span aria-hidden="true" className="relative size-6 shrink-0">
+        <Camera
+          size={24}
+          strokeWidth={1.9}
+          className={`absolute inset-0 transition-all duration-300 ease-in-out motion-reduce:transition-none ${showCamera ? "translate-y-0 scale-100 opacity-100" : "-translate-y-2 scale-75 opacity-0"}`}
+        />
+        <ScanBarcode
+          size={24}
+          strokeWidth={1.9}
+          className={`absolute inset-0 transition-all duration-300 ease-in-out motion-reduce:transition-none ${showCamera ? "translate-y-2 scale-75 opacity-0" : "translate-y-0 scale-100 opacity-100"}`}
+        />
+      </span>
+      <span className="relative text-sm font-semibold tracking-wide">Scan</span>
+    </button>
+  );
+}
+
 function Pagination({ page, pages, count, disabled, onChange, label }: { page: number; pages: number; count: number; disabled: boolean; onChange: (page: number) => void; label: string }) {
   if (!count) return null;
   return <nav aria-label={label} className="flex shrink-0 items-center justify-between gap-2 border-t border-neutral-200/70 px-3 py-2 dark:border-white/10">
@@ -524,7 +564,6 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
                 <button type="button" disabled={locked} aria-pressed={productView === "recent"} onClick={() => { setProductView("recent"); setPage(1); }} className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold touch-manipulation disabled:opacity-40 ${productView === "recent" ? "bg-blue-600 text-white" : "bg-neutral-100 dark:bg-white/5"}`}><History size={16}/>Recent</button>
                 {categories.filter(item => item !== "ALL").map(item => <button key={item} type="button" disabled={locked} aria-pressed={productView === "all" && category === item} onClick={() => { setProductView("all"); setCategory(item); setPage(1); }} className={`min-h-11 shrink-0 touch-manipulation rounded-lg px-3 text-xs font-semibold disabled:opacity-50 ${productView === "all" && category === item ? "bg-blue-600 text-white" : "bg-neutral-100 text-neutral-600 hover:bg-blue-100 dark:bg-white/5 dark:text-neutral-300"}`}>{categoryLabels[item] || item}</button>)}
               </div>
-              <button type="button" disabled={locked} onClick={openCamera} aria-label="Camera ဖြင့် Barcode ဖတ်ရန်" title="Camera Barcode Scanner" className={toolbarButton}><ScanLine size={20}/></button>
               <button type="button" disabled={locked} onClick={() => openToolbar("filters")} aria-label="ကုန်ပစ္စည်း Filter" title="Filter" className={`${toolbarButton} ${stockFilter !== "all" ? "ring-2 ring-blue-500" : ""}`}><SlidersHorizontal size={19}/></button>
             </> : toolbarMode === "filters" ? <>
               <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-semibold"><SlidersHorizontal className="shrink-0 text-blue-600" size={19}/>
@@ -541,7 +580,6 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
                 </div>
                 <button type="submit" disabled={locked || !query.trim()} className={toolbarButton} aria-label="Add scanned product" title="Barcode / SKU ဖြင့် ထည့်ရန်"><ScanLine size={20}/></button>
               </form>
-              <button type="button" disabled={locked} onClick={openCamera} className={toolbarButton} aria-label="Camera ဖြင့် Barcode ဖတ်ရန်" title="Camera Barcode Scanner"><ScanLine size={20}/></button>
               <button type="button" disabled={locked} onClick={closeToolbar} className={toolbarButton} aria-label="Search ပိတ်ရန်"><X size={20}/></button>
             </>}
             <button type="button" disabled={locked} onClick={() => { invalidateRequest(); void refreshProducts(); }} aria-label="Refresh Products" title="Refresh Products" className={toolbarButton}><RefreshCw size={18} className={refreshing ? "animate-spin" : ""}/></button>
@@ -567,16 +605,20 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
             </div>
             {!totalProducts && <div className="flex flex-col items-center gap-3 py-12 text-neutral-400"><Package size={32}/><p className="text-sm">{!query && productView === "favorites" ? "နှစ်သက်သောပစ္စည်း မရှိသေးပါ။" : !query && productView === "recent" ? "ရောင်းချခဲ့သောပစ္စည်း မရှိသေးပါ။" : "ကုန်ပစ္စည်း မတွေ့ပါ။"}</p><button type="button" disabled={locked} className={buttonClass} onClick={() => { setQuery(""); setCategory("ALL"); setProductView("all"); setStockFilter("all"); setPage(1); }}>အားလုံးပြရန်</button></div>}
           </div>
-          <nav aria-label="Product pagination" className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-neutral-200/70 pt-1.5 dark:border-white/10">
-            <span aria-live="polite" className="text-xs tabular-nums text-neutral-500 dark:text-neutral-400">{totalProducts ? startIndex + 1 : 0}–{endIndex} / {totalProducts}</span>
-            <div className="flex items-center gap-1">
-              <button type="button" aria-label="Previous product page" disabled={locked || currentPage === 1} onClick={() => setPage(currentPage - 1)} className={toolbarButton}><ChevronLeft size={18}/></button>
-              <span className="min-w-14 text-center text-xs font-semibold tabular-nums sm:hidden">{currentPage} / {totalPages}</span>
-              <div className="hidden items-center gap-1 sm:flex">{visiblePages.map((value, index) => <span key={value} className="flex items-center gap-1">{index > 0 && value - visiblePages[index - 1] > 1 && <span className="text-xs text-neutral-400">…</span>}<button type="button" aria-current={value === currentPage ? "page" : undefined} disabled={locked} onClick={() => setPage(value)} className={`min-h-11 min-w-11 rounded-lg px-2 text-xs font-semibold tabular-nums disabled:opacity-50 ${value === currentPage ? "bg-blue-600 text-white" : "bg-neutral-100 dark:bg-white/10"}`}>{value}</button></span>)}</div>
-              <button type="button" aria-label="Next product page" disabled={locked || currentPage === totalPages} onClick={() => setPage(currentPage + 1)} className={toolbarButton}><ChevronRight size={18}/></button>
-            </div>
-            <label className="flex items-center gap-1 text-xs text-neutral-500 dark:text-neutral-400"><span className="hidden lg:inline">Per page</span><select aria-label="Products per page" value={pageSize} disabled={locked} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }} className="h-11 rounded-lg border border-neutral-200 bg-white px-2 dark:border-white/10 dark:bg-neutral-900 dark:text-neutral-100">{PAGE_SIZES.map(size => <option key={size} value={size}>{size}</option>)}</select></label>
-          </nav>
+          {/* Reserved catalog footer: always visible below the scrollable product grid. */}
+          <div className="flex shrink-0 items-center gap-2 border-t border-neutral-200/70 px-1 pt-2 pb-1 dark:border-white/10">
+            <nav aria-label="Product pagination" className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <span aria-live="polite" className="text-xs tabular-nums text-neutral-500 dark:text-neutral-400">{totalProducts ? startIndex + 1 : 0}–{endIndex} / {totalProducts}</span>
+              <div className="flex items-center gap-1">
+                <button type="button" aria-label="Previous product page" disabled={locked || currentPage === 1} onClick={() => setPage(currentPage - 1)} className={toolbarButton}><ChevronLeft size={18}/></button>
+                <span className="min-w-14 text-center text-xs font-semibold tabular-nums xl:hidden">{currentPage} / {totalPages}</span>
+                <div className="hidden items-center gap-1 xl:flex">{visiblePages.map((value, index) => <span key={value} className="flex items-center gap-1">{index > 0 && value - visiblePages[index - 1] > 1 && <span className="text-xs text-neutral-400">…</span>}<button type="button" aria-current={value === currentPage ? "page" : undefined} disabled={locked} onClick={() => setPage(value)} className={`min-h-11 min-w-11 rounded-lg px-2 text-xs font-semibold tabular-nums disabled:opacity-50 ${value === currentPage ? "bg-blue-600 text-white" : "bg-neutral-100 dark:bg-white/10"}`}>{value}</button></span>)}</div>
+                <button type="button" aria-label="Next product page" disabled={locked || currentPage === totalPages} onClick={() => setPage(currentPage + 1)} className={toolbarButton}><ChevronRight size={18}/></button>
+              </div>
+              <label className="flex items-center gap-1 text-xs text-neutral-500 dark:text-neutral-400"><span className="hidden lg:inline">Per page</span><select aria-label="Products per page" value={pageSize} disabled={locked} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }} className="h-11 rounded-lg border border-neutral-200 bg-white px-2 dark:border-white/10 dark:bg-neutral-900 dark:text-neutral-100">{PAGE_SIZES.map(size => <option key={size} value={size}>{size}</option>)}</select></label>
+            </nav>
+            <FloatingScanButton onClick={openCamera} disabled={locked || cameraOpen}/>
+          </div>
         </section>
         <aside className={`${panel} flex min-h-[420px] min-w-0 flex-col overflow-hidden md:min-h-0`}>
           <div className="flex shrink-0 items-center justify-between border-b border-neutral-200/70 p-3 dark:border-white/10"><div className="flex items-center gap-2"><ShoppingCart size={21} className="text-blue-600"/><h2 className="font-semibold">Current Sale</h2></div><span className="rounded-lg bg-blue-500/10 px-3 py-1.5 text-xs font-semibold text-blue-600">{cart.length} Items</span></div>
