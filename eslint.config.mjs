@@ -12,8 +12,6 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
-    // Unmodified, Apache-licensed MediaPipe runtime distributed by the package.
-    "public/face/wasm/**",
   ]),
 ]);
 

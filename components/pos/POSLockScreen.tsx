@@ -20,7 +20,6 @@ import {
   ArrowRight,
 } from "lucide-react";
 
-import FaceUnlockDialog from "@/components/face/FaceUnlockDialog";
 
 type Props = {
   busy: boolean;
@@ -197,7 +196,6 @@ export default function POSLockScreen({
             )}
           </div>
 
-          <FaceUnlockDialog sharedTerminal={requiredStaffId != null} />
 
           <form
             onSubmit={submit}

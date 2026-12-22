@@ -1,5 +1,4 @@
 import RegionCurrencySettings from "@/components/currency/RegionCurrencySettings";
-import FaceSettings from "@/components/face/FaceSettings";
 import POSSharePanel from "./POSSharePanel";
 import Link from "next/link";
 
@@ -100,7 +99,6 @@ export default function SettingsPage() {
 
       <RegionCurrencySettings />
       <POSSharePanel />
-      <FaceSettings />
 
       {/* SETTINGS GRID */}
 

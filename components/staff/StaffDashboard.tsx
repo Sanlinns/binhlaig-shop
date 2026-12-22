@@ -2,7 +2,6 @@
 import { useMoneyFormatter } from "@/components/currency/CurrencyProvider";
 
 import { useRef, useState } from "react";
-import dynamic from "next/dynamic";
 import Link from "next/link";
 
 import {
@@ -15,7 +14,6 @@ import {
   Pencil,
   Eye,
   ContactRound,
-  ScanFace,
   Trash2,
   ChevronLeft,
   ChevronRight,
@@ -31,7 +29,6 @@ import StaffForm from "./StaffForm";
 import StaffAvatar from "./StaffAvatar";
 import DeleteStaffDialog from "./DeleteStaffDialog";
 
-const FaceRegisterDialog = dynamic(() => import("@/components/face/FaceRegisterDialog"), { ssr: false });
 
 /* ========================================
    COMMON STYLES
@@ -150,7 +147,6 @@ export default function StaffDashboard({
   const [viewing, setViewing] =
     useState<Staff | null>(null);
 
-  const [faceStaff, setFaceStaff] = useState<Staff | null>(null);
   const [deleting, setDeleting] = useState<Staff | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [deleteError, setDeleteError] = useState("");
@@ -1144,7 +1140,6 @@ export default function StaffDashboard({
                           <Eye size={16} />
                         </button>
 
-                        <button type="button" disabled={busy} title="Face Registration" aria-label={`Face Registration for ${item.fullName}`} onClick={() => setFaceStaff(item)} className={`${action} text-cyan-600`}><ScanFace size={18} /></button>
 
                         {canPrintCard(item) ? (
                           <Link
@@ -1810,7 +1805,6 @@ export default function StaffDashboard({
         Binhlaig Shop · Staff Management
       </p>
 
-      {faceStaff && <FaceRegisterDialog staff={faceStaff} onClose={() => setFaceStaff(null)} />}
     </main>
   );
 }

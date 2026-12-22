@@ -167,7 +167,7 @@ revocation, Staff ID/barcode authorization and two-minute idle lock are unchange
 Older valid grants can recover metadata through the same legacy settings path.
 
 The dashboard settings page adds a read-only Region & Currency section alongside
-POS Share, Face Authentication and the existing receipt/theme/shop sections.
+POS Share and the existing receipt/theme/shop sections.
 
 ## Validation and remaining checks
 
@@ -178,7 +178,6 @@ npm ci
 npm run lint
 npx tsc --noEmit
 npm run test:currency
-npm run test:face
 npm run build
 npm run test:auth
 npm run test:pos-share
@@ -190,7 +189,7 @@ initially failed with `spawn EPERM`; rerunning with permission allowed them.
 
 Observed results are recorded below. Test failures were not disabled or weakened.
 Manual camera/barcode scanning, real Staff ID login, full checkout/retry flows,
-stock-in mutation, face-auth availability, iPad/Android/mobile layouts and physical
+stock-in mutation, iPad/Android/mobile layouts and physical
 printing were not exercised against production. Use authorized test shops for
 all three regions, including simultaneous browsers, refresh, logout/account
 switching, stale legacy cookies, existing shared links and midnight boundaries.
@@ -206,7 +205,7 @@ these capabilities before opening the Bangkok shop.
 No deployment was performed. No new environment variables are required.
 Retain the existing `SHOP_APP_ORIGIN`, `SPRING_API_BASE_URL` and
 `SHOP_SESSION_SECRET`; shared POS also requires its existing private Blob
-`BLOB_READ_WRITE_TOKEN`. Keep existing face/weighted-sale/override capability
+`BLOB_READ_WRITE_TOKEN`. Keep existing weighted-sale/override capability
 flags at their currently verified values. Never add a global currency variable.
 Do not rotate the session secret as part of this deployment.
 
@@ -239,7 +238,6 @@ and [deployment promotion documentation](https://vercel.com/docs/deployments/pro
   legacy recovery, shared currency responses and receipt HTML rendering.
 - TypeScript: `npx tsc --noEmit` passed.
 - Production build: passed with Cache Components and 58 generated pages.
-- Face suite: all 306 checks passed.
 - Regional auth assertions: passed for login, refresh, navigation, logout and
   account switching. The complete auth suite then fails its existing
   `staff selector fails closed without durable controls` expectation. The same
