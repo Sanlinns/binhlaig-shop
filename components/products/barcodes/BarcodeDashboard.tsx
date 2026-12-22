@@ -33,6 +33,10 @@ type LabelOptions = {
   header: string;
 };
 const MAX_LABELS = 300;
+// Myanmar vowel and tone marks can extend beyond Latin font metrics.
+// Keep the same generous line box in preview and the isolated print window.
+const LABEL_FONT = '"Noto Sans Myanmar", "Myanmar Text", "Pyidaungsu", "Padauk", Arial, sans-serif';
+const LABEL_TEXT = { fontFamily: LABEL_FONT, lineHeight: 1.8, paddingBlock: "0.25mm" } as const;
 const DEFAULT_OPTIONS: LabelOptions = { size: "50x30", price: true, shop: false, name: true, header: "Binhlaig Shop" };
 const pane = "min-w-0 rounded-xl border border-neutral-200 bg-white p-3 shadow-sm dark:border-white/10 dark:bg-neutral-900 sm:p-4";
 const control = "min-h-11 min-w-0 rounded-lg border border-neutral-200 bg-white px-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 dark:border-white/10 dark:bg-neutral-950";
@@ -103,13 +107,13 @@ function BarcodePreview({ product, options, money }: {
     }
   }, [product.barcode, width]);
 
-  return <div style={{ width: `${width}mm`, height: `${height}mm`, padding: "1.5mm 2mm", boxSizing: "border-box" }}
+  return <div style={{ width: `${width}mm`, height: `${height}mm`, padding: "1.8mm 2mm 1.5mm", boxSizing: "border-box", fontFamily: LABEL_FONT }}
     className="flex shrink-0 flex-col items-center overflow-hidden rounded-sm border border-neutral-300 bg-white text-black shadow-sm">
-    {options.shop && <span className="w-full truncate text-center text-[8px] font-semibold">{options.header}</span>}
-    {options.name && <span title={product.name} className="w-full truncate text-center text-[10px] font-semibold">{product.name}</span>}
+    {options.shop && <span style={{ ...LABEL_TEXT, fontSize: "7pt" }} className="w-full shrink-0 truncate text-center font-semibold">{options.header}</span>}
+    {options.name && <span title={product.name} style={{ ...LABEL_TEXT, fontSize: "9pt" }} className="w-full shrink-0 truncate text-center font-semibold">{product.name}</span>}
     <div ref={code} aria-label={`Barcode ${product.barcode}`} className="min-h-0 w-full flex-1"/>
-    <span className="w-full truncate text-center font-mono text-[9px] tracking-tight">{product.barcode}</span>
-    {options.price && <span className="w-full truncate text-center text-[12px] font-bold">{money}</span>}
+    <span style={{ fontSize: "7pt", lineHeight: 1.35 }} className="w-full shrink-0 truncate text-center font-mono tracking-tight">{product.barcode}</span>
+    {options.price && <span style={{ ...LABEL_TEXT, fontSize: "10pt", lineHeight: 1.7 }} className="w-full shrink-0 truncate text-center font-bold">{money}</span>}
   </div>;
 }
 
@@ -122,6 +126,7 @@ function printLabels(rows: { product: BarcodeProduct; count: number; money: stri
     popup.opener = null;
     const doc = popup.document;
     doc.title = "Binhlaig Shop — Barcode Labels";
+    doc.documentElement.lang = "my";
     const style = doc.createElement("style");
     const gap = 2;
     const columns = Math.max(1, Math.floor((194 + gap) / (width + gap)));
@@ -129,13 +134,16 @@ function printLabels(rows: { product: BarcodeProduct; count: number; money: stri
     const capacity = paper === "a4" ? columns * rowsPerPage : 1;
     style.textContent = `
       * { box-sizing: border-box; }
-      body { margin:0; background:#eef2f7; color:#000; font-family: "Noto Sans Myanmar", "Pyidaungsu", "Myanmar Text", Arial, sans-serif; }
+      body { margin:0; background:#eef2f7; color:#000; font-family: ${LABEL_FONT}; }
       .print-tools { position:sticky; top:0; background:#fff; padding:12px; border-bottom:1px solid #d4d4d4; display:flex; gap:12px; align-items:center; }
       .print-tools button { border:0; border-radius:8px; padding:12px 18px; background:#2563eb; color:#fff; font-weight:700; cursor:pointer; }
       .page { display:grid; grid-template-columns:repeat(${paper === "a4" ? columns : 1},${width}mm); gap:${gap}mm; align-content:start; justify-content:start; margin:12px auto; width:max-content; background:#fff; }
-      .label { width:${width}mm; height:${height}mm; padding:1.5mm 2mm; display:flex; flex-direction:column; align-items:center; overflow:hidden; border:0; background:#fff; color:black; break-inside:avoid; }
-      .name,.shop,.number,.price { width:100%; text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex-shrink:0; line-height:1.25; }
-      .name { font-weight:600; font-size:9pt; } .shop { font-size:7pt; } .number { font-family:monospace; font-size:7pt; } .price { font-size:10pt; font-weight:700; }
+      .label { width:${width}mm; height:${height}mm; padding:1.8mm 2mm 1.5mm; display:flex; flex-direction:column; align-items:center; overflow:hidden; border:0; background:#fff; color:black; break-inside:avoid; }
+      .name,.shop,.number,.price { width:100%; text-align:center; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; flex-shrink:0; }
+      .name,.shop,.price { font-family:${LABEL_FONT}; line-height:1.8; padding-block:.25mm; }
+      .name { font-weight:600; font-size:9pt; } .shop { font-size:7pt; }
+      .number { font-family:monospace; font-size:7pt; line-height:1.35; }
+      .price { font-size:10pt; font-weight:700; line-height:1.7; }
       .barcode { width:100%; flex:1; min-height:0; overflow:hidden; } .barcode svg { display:block; width:100%; height:100%; }
       @page { size:${paper === "a4" ? "A4 portrait" : `${width}mm ${height}mm`}; margin:${paper === "a4" ? "8mm" : "0"}; }
       @media print {
