@@ -6,7 +6,7 @@ import { terminalUrl } from "./terminal-url";
 import Image from "next/image";
 
 import { useState, useRef, useMemo, useEffect, useLayoutEffect, type FormEvent } from "react";
-import { Search, ScanLine, ShoppingCart, Package, Pencil, Trash2, Wallet, Banknote, Smartphone, RefreshCw, Loader2, CheckCircle2, AlertCircle, Printer, X, ChevronLeft, ChevronRight, LockKeyhole } from "lucide-react";
+import { Search, ScanLine, ShoppingCart, Package, Pencil, Trash2, Wallet, Banknote, Smartphone, RefreshCw, Loader2, CheckCircle2, AlertCircle, Printer, X, ChevronLeft, ChevronRight, LockKeyhole, Star, History, SlidersHorizontal } from "lucide-react";
 import { type POSProduct, type CartItem, type PaymentMethod, type CheckoutReceipt, type CheckoutRequest,  getCartTotal, getLineTotal, moneyToMinor, moneyFromMinor, getOriginalLineTotal, hasPriceOverride, getEffectiveUnitPrice, getQuantityPolicy, getCartQuantityLabel, getReservedQuantityMinor, isValidCartItemQuantity, toCheckoutItems } from "@/lib/pos/types";
 import {
   isPyiUnit, toQuantityMinor, fromQuantityMinor,
@@ -15,6 +15,7 @@ import {
 import { readPrintOptions, type ReceiptSetting, type ReceiptPrintOptions } from "@/lib/receipt-settings/types";
 import { printPOSReceipt } from "@/lib/receipt-settings/print";
 import POSReceipt from "./POSReceipt";
+import ProductBarcodeScanner from "./ProductBarcodeScanner";
 import ProductSaleDialog, { type ProductSaleSelection } from "./ProductSaleDialog";
 import POSHeader from "./POSHeader";
 import POSStaffGuard, { type POSStaffGuardControls } from "./POSStaffGuard";
@@ -32,6 +33,16 @@ type CompletedSale = {
 };
 const BRAND_LOGO = "/bg_darkmode.png";
 const CART_PAGE_SIZE = 5;
+type ToolbarMode = "browse" | "search" | "barcode" | "filters";
+type ProductView = "all" | "favorites" | "recent";
+type StockFilter = "all" | "available" | "unavailable";
+type CatalogPreferences = { key: string; favorites: number[]; recent: number[] };
+const toolbarButton = "grid size-11 shrink-0 place-items-center rounded-lg border border-neutral-200 bg-white text-neutral-600 hover:bg-blue-50 hover:text-blue-600 focus-visible:outline-2 focus-visible:outline-blue-500 disabled:opacity-40 dark:border-white/10 dark:bg-neutral-900 dark:text-neutral-300 dark:hover:bg-blue-950 touch-manipulation";
+
+function readProductIds(value: unknown): number[] {
+  if (!Array.isArray(value)) return [];
+  return [...new Set(value.filter((id): id is number => typeof id === "number" && Number.isSafeInteger(id) && id > 0))];
+}
 const PAGE_SIZES = [24, 48, 72] as const;
 const categoryLabels: Record<string, string> = {
   ALL: "အားလုံး", FOOD: "အစားအစာ", VEGETABLE: "ဟင်းသီးဟင်းရွက်", FRESH_FRUIT: "သစ်သီး", MEAT: "အသား", FISH: "ငါး", DRINK: "အချိုရည်", SNACK: "မုန့်", HOUSEHOLD: "အိမ်သုံးပစ္စည်း", BARCODE_PRODUCT: "Barcode", OTHER: "အခြား",
@@ -106,6 +117,12 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
   const [selectedProduct, setSelectedProduct] = useState<POSProduct | null>(null);
   const [editingProduct, setEditingProduct] = useState<number | null>(null);
   const [query, setQuery] = useState("");
+  const [toolbarMode, setToolbarMode] = useState<ToolbarMode>("browse");
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [productView, setProductView] = useState<ProductView>("all");
+  const [stockFilter, setStockFilter] = useState<StockFilter>("all");
+  const preferenceKey = `binhlaig.pos.catalog.v1.shop.${staff.shopId}`;
+  const [preferences, setPreferences] = useState<CatalogPreferences>({ key: "", favorites: [], recent: [] });
   const [category, setCategory] = useState("ALL");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(24);
@@ -127,9 +144,13 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
   const refreshingRef = useRef(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const catalogRef = useRef<HTMLDivElement>(null);
+  const searchButtonRef = useRef<HTMLButtonElement>(null);
   const completedReceiptNo = completed?.receipt.receiptNo;
   const activeReceiptConfig = receiptConfig && receiptConfig.receiptNo === completedReceiptNo ? receiptConfig : null;
   const locked = staffLocked || busy || refreshing || paymentOpen || uncertain || selectedProduct !== null || completed !== null;
+  useEffect(() => {
+    if (locked && cameraOpen) setCameraOpen(false);
+  }, [locked, cameraOpen]);
   const total = getCartTotal(cart);
   const cartPages = Math.max(1, Math.ceil(cart.length / CART_PAGE_SIZE));
   const currentCartPage = Math.min(cartPage, cartPages);
@@ -176,11 +197,93 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
     return () => controller.abort();
   }, [completedReceiptNo, receiptConfigRetry, staffLocked]);
 
+  // Only product IDs are stored locally. Preferences are scoped to shop and browser.
+  useEffect(() => {
+    let favorites: number[] = [];
+    let recent: number[] = [];
+    try {
+      const raw = window.localStorage.getItem(preferenceKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        favorites = readProductIds(parsed?.favorites);
+        recent = readProductIds(parsed?.recent).slice(0, 50);
+      }
+    } catch { /* Private browsing or invalid storage: use empty preferences. */ }
+    setPreferences({ key: preferenceKey, favorites, recent });
+  }, [preferenceKey]);
+
+  useEffect(() => {
+    if (preferences.key !== preferenceKey) return;
+    try {
+      window.localStorage.setItem(preferenceKey, JSON.stringify({
+        favorites: preferences.favorites,
+        recent: preferences.recent,
+      }));
+    } catch { /* POS remains usable when storage is unavailable. */ }
+  }, [preferences, preferenceKey]);
+
+  const favoriteIds = useMemo(() => new Set(preferences.key === preferenceKey ? preferences.favorites : []), [preferences, preferenceKey]);
+  const recentIds = useMemo(() => preferences.key === preferenceKey ? preferences.recent : [], [preferences, preferenceKey]);
+
+  function toggleFavorite(id: number) {
+    if (locked || preferences.key !== preferenceKey) return;
+    setPreferences(previous => ({
+      ...previous,
+      favorites: previous.favorites.includes(id) ? previous.favorites.filter(value => value !== id) : [...previous.favorites, id],
+    }));
+  }
+
+  function openToolbar(mode: ToolbarMode) {
+    if (locked) return;
+    setToolbarMode(mode);
+    setQuery("");
+    setPage(1);
+  }
+
+  function closeToolbar() {
+    if (locked) return;
+    setToolbarMode("browse");
+    setQuery("");
+    setPage(1);
+    window.requestAnimationFrame(() => searchButtonRef.current?.focus({ preventScroll: true }));
+  }
+
+  useEffect(() => {
+    if (locked || cameraOpen || (toolbarMode !== "search" && toolbarMode !== "barcode")) return;
+    searchRef.current?.focus({ preventScroll: true });
+  }, [toolbarMode, locked, cameraOpen]);
+
+  useEffect(() => {
+    function onShortcut(event: KeyboardEvent) {
+      if (locked || cameraOpen || event.isComposing || event.repeat) return;
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setToolbarMode("search");
+        setPage(1);
+        searchRef.current?.focus({ preventScroll: true });
+      }
+    }
+    window.addEventListener("keydown", onShortcut);
+    return () => window.removeEventListener("keydown", onShortcut);
+  }, [locked, cameraOpen]);
+
   const categories = useMemo(() => ["ALL", ...new Set(products.map(product => product.category).filter(value => value && value !== "ALL"))], [products]);
   const filteredProducts = useMemo(() => {
     const text = query.trim().toLowerCase();
-    return products.filter(product => (category === "ALL" || product.category === category) && (!text || [product.name, product.sku, product.barcode].some(value => (value || "").toLowerCase().includes(text))));
-  }, [products, category, query]);
+    const recentRank = new Map(recentIds.map((id, index) => [id, index]));
+    const result = products.filter(product => {
+      const available = product.available && remainingStockMinor(product, cart) >= minimumMinor(product);
+      // A text search covers the entire catalog, not just the active category.
+      if (stockFilter === "available" && !available) return false;
+      if (stockFilter === "unavailable" && available) return false;
+      if (text) return [product.name, product.sku, product.barcode].some(value => (value || "").toLowerCase().includes(text));
+      if (productView === "favorites") return favoriteIds.has(product.id);
+      if (productView === "recent") return recentRank.has(product.id);
+      return category === "ALL" || product.category === category;
+    });
+    if (!text && productView === "recent") result.sort((a, b) => (recentRank.get(a.id) ?? Infinity) - (recentRank.get(b.id) ?? Infinity));
+    return result;
+  }, [products, category, query, productView, favoriteIds, recentIds, stockFilter, cart]);
   const totalProducts = filteredProducts.length;
   const totalPages = Math.max(1, Math.ceil(totalProducts / pageSize));
   const currentPage = Math.min(page, totalPages);
@@ -188,7 +291,7 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
   const endIndex = Math.min(startIndex + pageSize, totalProducts);
   const paginatedProducts = filteredProducts.slice(startIndex, endIndex);
   const visiblePages = Array.from(new Set([1, currentPage - 1, currentPage, currentPage + 1, totalPages])).filter(value => value >= 1 && value <= totalPages).sort((a,b) => a-b);
-  useEffect(() => { catalogRef.current?.scrollTo({ top: 0 }); }, [currentPage, category, query, pageSize]);
+  useEffect(() => { catalogRef.current?.scrollTo({ top: 0 }); }, [currentPage, category, query, pageSize, productView, stockFilter]);
 
   function invalidateRequest() {
     requestRef.current = null;
@@ -251,13 +354,56 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
     if (cart.length && !window.confirm("Cart ထဲရှိ အရောင်းစာရင်းအားလုံး ဖျက်မည်လား။")) return;
     invalidateRequest(); setCart([]); setCartPage(1); setPaymentPage(1); setError(""); searchRef.current?.focus();
   }
+  function openCamera() {
+    if (locked || cameraOpen) return;
+    setError("");
+    setCameraOpen(true);
+  }
+
+  function closeCamera() {
+    setCameraOpen(false);
+  }
+
+  function manualBarcode() {
+    setCameraOpen(false);
+    openToolbar("barcode");
+  }
+
+  function handleCameraBarcode(raw: string): string | null {
+    if (!cameraOpen || locked) return "POS အခြေအနေ ပြောင်းသွားပါသည်။ ပြန်စမ်းပါ။";
+    const code = raw.trim();
+    // UPC-A may be returned as its equivalent leading-zero EAN-13.
+    // Only accept exact barcode matches, including that standard equivalence.
+    const aliases = new Set([code]);
+    if (/^[0-9]{12}$/.test(code)) aliases.add("0" + code);
+    if (/^0[0-9]{12}$/.test(code)) aliases.add(code.slice(1));
+    const matches = products.filter(product => aliases.has((product.barcode || "").trim()));
+    if (matches.length === 0) return `Barcode ${code} နှင့် ကိုက်ညီသော ပစ္စည်း မတွေ့ပါ။`;
+    if (matches.length > 1) return "Barcode တစ်ခုတည်းဖြင့် ပစ္စည်းတစ်မျိုးထက်ပိုတွေ့ပါသည်။ Product Barcode ကို ပြင်ဆင်ပါ။";
+    const product = matches[0];
+    if (!product.available || remainingStockMinor(product, cart) < minimumMinor(product)) return `${product.name} လက်ကျန် မလုံလောက်ပါ။`;
+    if (cart.length >= 100) return "အများဆုံး စာရင်း ၁၀၀ ကြောင်းသာ ထည့်နိုင်ပါသည်။";
+    setCameraOpen(false);
+    setToolbarMode("browse");
+    setQuery("");
+    setPage(1);
+    // Reuse the existing quantity dialog, stock validation and checkout logic.
+    addProduct(product);
+    return null;
+  }
+
   function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (locked) return;
     const text = query.trim();
     if (!text) return;
     const exact = products.filter(product => product.barcode === text || (product.sku || "").toLowerCase() === text.toLowerCase());
-    if (exact.length !== 1) { setError(exact.length ? "Barcode နှင့် ကိုက်ညီသော ပစ္စည်း တစ်မျိုးထက်ပိုနေပါသည်။" : "Barcode နှင့် ကိုက်ညီသော ပစ္စည်း မတွေ့ပါ။"); return; }
+    if (exact.length !== 1) {
+      // Plain text search filters as you type; Enter does not report a
+      // barcode error unless the operator explicitly opened Barcode mode.
+      if (exact.length || toolbarMode === "barcode") setError(exact.length ? "Barcode နှင့် ကိုက်ညီသော ပစ္စည်း တစ်မျိုးထက်ပိုနေပါသည်။" : "Barcode နှင့် ကိုက်ညီသော ပစ္စည်း မတွေ့ပါ။");
+      return;
+    }
     addProduct(exact[0]); setQuery(""); setPage(1);
   }
   async function refreshProducts() {
@@ -340,6 +486,11 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
       }
       setReceiptConfig(null); setReceiptConfigError(""); setPrintError("");
       setCompleted({ receipt: data.receipt, items: cart.map(item => ({ ...item })), paymentMethod: payload.paymentMethod, cashGiven: payload.cashGiven, changeAmount: data.changeAmount ?? 0, cashierName: staff.fullName });
+      // Recent means successfully checked out, not merely viewed or selected.
+      const soldIds = [...new Set(cart.map(item => item.product.id))];
+      setPreferences(previous => previous.key === preferenceKey ? {
+        ...previous, recent: [...new Set([...soldIds, ...previous.recent])].slice(0, 50),
+      } : previous);
       setCart([]); setCartPage(1); setPaymentPage(1); setPaymentOpen(false); setUncertain(false);
       requestRef.current = null;
       await refreshProducts();
@@ -362,34 +513,70 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
       <POSHeader staff={staff} onLock={onLock}/>
       {error && !paymentOpen && <div role="alert" className="flex shrink-0 items-start gap-2 rounded-xl bg-red-500/10 p-3 text-sm text-red-600 dark:text-red-300 print:hidden"><AlertCircle className="size-5 shrink-0"/><span className="whitespace-pre-line break-words">{error}</span></div>}
       <div className="grid min-h-0 min-w-0 flex-1 gap-3 overflow-y-auto overscroll-contain md:grid-cols-[minmax(0,1fr)_300px] md:grid-rows-[minmax(0,1fr)] md:overflow-hidden lg:grid-cols-[minmax(0,1fr)_350px] xl:grid-cols-[minmax(0,1fr)_400px] print:hidden">
-        <section className={`${panel} flex min-h-0 min-w-0 flex-col gap-3 overflow-hidden p-3`}>
-          <form onSubmit={handleSearch} className="flex shrink-0 gap-2">
-            <div className="relative min-w-0 flex-1"><Search size={19} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400"/><input ref={searchRef} value={query} disabled={locked} autoComplete="off" aria-label="Search product or barcode" onChange={event => { setQuery(event.target.value); setPage(1); }} placeholder="ပစ္စည်းအမည် / Barcode" className={`${inputClass} pl-10`}/></div>
-            <button type="submit" disabled={locked} className={primaryButton} aria-label="Add scanned product"><ScanLine size={21}/></button>
-            <button type="button" disabled={locked} onClick={() => { invalidateRequest(); void refreshProducts(); }} aria-label="Refresh Products" className="flex size-12 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 disabled:opacity-40 dark:text-blue-400"><RefreshCw size={19} className={refreshing ? "animate-spin" : ""}/></button>
-          </form>
-          <div className="flex shrink-0 gap-2 overflow-x-auto pb-1">{categories.map(item => <button key={item} type="button" disabled={locked} aria-pressed={category === item} onClick={() => { setCategory(item); setPage(1); }} className={`min-h-11 shrink-0 touch-manipulation rounded-lg px-4 text-xs font-semibold disabled:opacity-50 ${category === item ? "bg-blue-600 text-white" : "bg-neutral-100 text-neutral-600 hover:bg-blue-100 dark:bg-white/5 dark:text-neutral-300"}`}>{categoryLabels[item] || item}</button>)}</div>
-          <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs text-neutral-500"><span aria-live="polite" className="tabular-nums">Products: {totalProducts ? startIndex + 1 : 0}–{endIndex} / {totalProducts}</span><label className="flex items-center gap-2">Per page<select aria-label="Products per page" value={pageSize} disabled={locked} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }} className="h-11 rounded-lg border border-neutral-200 bg-white px-2 dark:border-white/10 dark:bg-neutral-900 dark:text-neutral-100">{PAGE_SIZES.map(size => <option key={size} value={size}>{size}</option>)}</select></label></div>
+        <section className={`${panel} flex min-h-[320px] min-w-0 flex-col gap-2 overflow-hidden p-2 md:min-h-0`}>
+          {/* Smart toolbar: browse, search, barcode and filter occupy one row. */}
+          <div className="flex min-h-11 min-w-0 shrink-0 items-center gap-1.5" onKeyDown={event => { if (event.key === "Escape" && toolbarMode !== "browse") { event.preventDefault(); closeToolbar(); } }}>
+            {toolbarMode === "browse" ? <>
+              <button ref={searchButtonRef} type="button" disabled={locked} onClick={() => openToolbar("search")} aria-label="ပစ္စည်းရှာရန်" title="Search (Ctrl / Cmd + K)" className="grid size-11 shrink-0 place-items-center rounded-lg bg-blue-600 text-white hover:bg-blue-700 focus-visible:outline-2 focus-visible:outline-blue-500 disabled:opacity-40 touch-manipulation"><Search size={21}/></button>
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto overscroll-x-contain">
+                <button type="button" disabled={locked} aria-pressed={productView === "all" && category === "ALL"} onClick={() => { setProductView("all"); setCategory("ALL"); setPage(1); }} className={`min-h-11 shrink-0 rounded-lg px-3 text-xs font-semibold touch-manipulation disabled:opacity-40 ${productView === "all" && category === "ALL" ? "bg-blue-600 text-white" : "bg-neutral-100 dark:bg-white/5"}`}>အားလုံး</button>
+                <button type="button" disabled={locked} aria-pressed={productView === "favorites"} onClick={() => { setProductView("favorites"); setPage(1); }} className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold touch-manipulation disabled:opacity-40 ${productView === "favorites" ? "bg-blue-600 text-white" : "bg-neutral-100 dark:bg-white/5"}`}><Star size={16} className={productView === "favorites" ? "fill-current" : "text-amber-500"}/>Favorites</button>
+                <button type="button" disabled={locked} aria-pressed={productView === "recent"} onClick={() => { setProductView("recent"); setPage(1); }} className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold touch-manipulation disabled:opacity-40 ${productView === "recent" ? "bg-blue-600 text-white" : "bg-neutral-100 dark:bg-white/5"}`}><History size={16}/>Recent</button>
+                {categories.filter(item => item !== "ALL").map(item => <button key={item} type="button" disabled={locked} aria-pressed={productView === "all" && category === item} onClick={() => { setProductView("all"); setCategory(item); setPage(1); }} className={`min-h-11 shrink-0 touch-manipulation rounded-lg px-3 text-xs font-semibold disabled:opacity-50 ${productView === "all" && category === item ? "bg-blue-600 text-white" : "bg-neutral-100 text-neutral-600 hover:bg-blue-100 dark:bg-white/5 dark:text-neutral-300"}`}>{categoryLabels[item] || item}</button>)}
+              </div>
+              <button type="button" disabled={locked} onClick={openCamera} aria-label="Camera ဖြင့် Barcode ဖတ်ရန်" title="Camera Barcode Scanner" className={toolbarButton}><ScanLine size={20}/></button>
+              <button type="button" disabled={locked} onClick={() => openToolbar("filters")} aria-label="ကုန်ပစ္စည်း Filter" title="Filter" className={`${toolbarButton} ${stockFilter !== "all" ? "ring-2 ring-blue-500" : ""}`}><SlidersHorizontal size={19}/></button>
+            </> : toolbarMode === "filters" ? <>
+              <label className="flex min-w-0 flex-1 items-center gap-2 text-xs font-semibold"><SlidersHorizontal className="shrink-0 text-blue-600" size={19}/>
+                <select aria-label="Stock filter" value={stockFilter} disabled={locked} onChange={event => { setStockFilter(event.target.value as StockFilter); setPage(1); }} className="h-11 min-w-0 flex-1 rounded-lg border border-neutral-200 bg-white px-2 text-sm dark:border-white/10 dark:bg-neutral-900">
+                  <option value="all">လက်ကျန် အားလုံး</option><option value="available">ရောင်းချနိုင်သောပစ္စည်း</option><option value="unavailable">လက်ကျန်မလုံလောက် / မရနိုင်</option>
+                </select>
+              </label>
+              <button type="button" disabled={locked} onClick={closeToolbar} aria-label="Filter ပိတ်ရန်" className={toolbarButton}><X size={20}/></button>
+            </> : <>
+              <form onSubmit={handleSearch} className="flex min-w-0 flex-1 items-center gap-1.5">
+                <div className="relative min-w-0 flex-1">
+                  {toolbarMode === "barcode" ? <ScanLine size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-blue-500"/> : <Search size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-blue-500"/>}
+                  <input ref={searchRef} value={query} disabled={locked} autoComplete="off" autoCapitalize="none" spellCheck={false} aria-label={toolbarMode === "barcode" ? "Barcode or SKU" : "ပစ္စည်းအမည် သို့မဟုတ် Barcode"} onChange={event => { setQuery(event.target.value); setPage(1); }} placeholder={toolbarMode === "barcode" ? "Barcode / SKU ရိုက်ပါ" : "ပစ္စည်းအမည် / Barcode"} className="h-11 w-full min-w-0 rounded-lg border border-blue-300 bg-white pl-10 pr-3 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/15 dark:border-blue-500/50 dark:bg-neutral-900"/>
+                </div>
+                <button type="submit" disabled={locked || !query.trim()} className={toolbarButton} aria-label="Add scanned product" title="Barcode / SKU ဖြင့် ထည့်ရန်"><ScanLine size={20}/></button>
+              </form>
+              <button type="button" disabled={locked} onClick={openCamera} className={toolbarButton} aria-label="Camera ဖြင့် Barcode ဖတ်ရန်" title="Camera Barcode Scanner"><ScanLine size={20}/></button>
+              <button type="button" disabled={locked} onClick={closeToolbar} className={toolbarButton} aria-label="Search ပိတ်ရန်"><X size={20}/></button>
+            </>}
+            <button type="button" disabled={locked} onClick={() => { invalidateRequest(); void refreshProducts(); }} aria-label="Refresh Products" title="Refresh Products" className={toolbarButton}><RefreshCw size={18} className={refreshing ? "animate-spin" : ""}/></button>
+          </div>
           <div ref={catalogRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1">
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,120px),1fr))] gap-3">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fill,minmax(min(100%,120px),1fr))] min-[1024px]:grid-cols-5 min-[1440px]:grid-cols-7">
               {paginatedProducts.map(product => {
                 const inCart = fromQuantityMinor(reservedMinor(cart, product.id));
                 const remainingMinor = remainingStockMinor(product, cart);
                 const outOfStock = !product.available || stockMinor(product.stock) < minimumMinor(product);
-                return <button key={product.id} type="button" disabled={locked || outOfStock || remainingMinor < minimumMinor(product)} title={product.name} aria-label={`${product.name}, ${formatMoney(product.price)} / ${product.unit || "Unit"}`} onClick={() => addProduct(product)} className={`group relative isolate flex min-h-[148px] min-w-0 touch-manipulation flex-col overflow-hidden rounded-xl p-2.5 text-left ring-1 transition-all duration-300 enabled:hover:-translate-y-0.5 enabled:active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none ${inCart > 0 ? "bg-blue-50 ring-blue-400/70 shadow-[0_0_26px_rgba(59,130,246,0.35)] dark:bg-blue-950/40 dark:ring-blue-400/70" : "bg-linear-to-b from-white to-blue-50/40 ring-blue-200/70 shadow-[0_0_26px_rgba(59,130,246,0.15)] enabled:hover:ring-blue-400/80 enabled:hover:shadow-[0_0_26px_rgba(59,130,246,0.35)] dark:from-neutral-900 dark:to-blue-950/30 dark:ring-blue-500/40 dark:shadow-[0_0_26px_rgba(59,130,246,0.35)]"}`}>
+                return <div key={product.id} className="relative min-w-0"><button type="button" disabled={locked || outOfStock || remainingMinor < minimumMinor(product)} title={product.name} aria-label={`${product.name}, ${formatMoney(product.price)} / ${product.unit || "Unit"}`} onClick={() => addProduct(product)} className={`group relative isolate flex min-h-[136px] h-full w-full min-w-0 touch-manipulation flex-col overflow-hidden rounded-xl p-2.5 text-left ring-1 transition-all duration-300 enabled:hover:-translate-y-0.5 enabled:active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transition-none ${inCart > 0 ? "bg-blue-50 ring-blue-400/70 shadow-[0_0_26px_rgba(59,130,246,0.35)] dark:bg-blue-950/40 dark:ring-blue-400/70" : "bg-linear-to-b from-white to-blue-50/40 ring-blue-200/70 shadow-[0_0_26px_rgba(59,130,246,0.15)] enabled:hover:ring-blue-400/80 enabled:hover:shadow-[0_0_26px_rgba(59,130,246,0.35)] dark:from-neutral-900 dark:to-blue-950/30 dark:ring-blue-500/40 dark:shadow-[0_0_26px_rgba(59,130,246,0.35)]"}`}>
                   <div aria-hidden="true" className="pointer-events-none absolute -top-10 left-1/2 -z-10 h-28 w-28 -translate-x-1/2 rounded-full bg-blue-400/15 blur-2xl dark:bg-blue-500/25"/>
                   <div className="relative flex h-16 w-full shrink-0 items-center justify-center"><div className="flex size-[52px] items-center justify-center overflow-hidden rounded-lg bg-white/60 dark:bg-white/5">
                     {product.image ? (/* eslint-disable-next-line @next/next/no-img-element */ <img src={product.image} alt="" loading="lazy" draggable={false} className="h-full w-full object-contain drop-shadow-md transition-transform group-enabled:group-hover:scale-[1.08]"/>) : <Package className="size-8 text-blue-500/60"/>}
-                  </div>{inCart > 0 && <span className="absolute -right-1 -top-1 max-w-full truncate rounded-md bg-blue-600 px-1.5 py-1 text-[10px] font-semibold text-white">{quantityLabel({ product, qty: inCart })}</span>}</div>
+                  </div>{inCart > 0 && <span className="absolute -left-1 -top-1 max-w-full truncate rounded-md bg-blue-600 px-1.5 py-1 text-[10px] font-semibold text-white">{quantityLabel({ product, qty: inCart })}</span>}</div>
                   <h3 className="mt-1 line-clamp-2 min-h-8 wrap-break-word text-xs font-semibold leading-4">{product.name}</h3>
                   <p className="mt-1 truncate text-sm font-bold tabular-nums text-blue-600 dark:text-blue-400">{formatMoney(product.price)} <span className="text-[10px] font-normal text-neutral-500">/ {product.unit || "Unit"}</span></p>
                   <p className={`mt-auto truncate text-[10px] tabular-nums ${outOfStock || remainingMinor < minimumMinor(product) ? "text-red-500" : "text-neutral-500 dark:text-neutral-400"}`}>{outOfStock ? "Out of Stock" : `Stock: ${formatQuantity(fromQuantityMinor(remainingMinor))} ${product.unit || ""}`}</p>
-                </button>;
+                </button>
+                <button type="button" disabled={locked || preferences.key !== preferenceKey} aria-pressed={favoriteIds.has(product.id)} aria-label={`${favoriteIds.has(product.id) ? "Remove favorite" : "Add favorite"}: ${product.name}`} title={favoriteIds.has(product.id) ? "Remove favorite" : "Add favorite"} onClick={() => toggleFavorite(product.id)} className="absolute right-0 top-0 z-10 grid size-11 place-items-center rounded-xl text-amber-500 hover:bg-amber-500/10 focus-visible:outline-2 focus-visible:outline-blue-500 disabled:opacity-40 touch-manipulation"><Star size={17} fill={favoriteIds.has(product.id) ? "currentColor" : "none"}/></button>
+                </div>;
               })}
             </div>
-            {!totalProducts && <div className="flex flex-col items-center gap-3 py-12 text-neutral-400"><Package size={32}/><p className="text-sm">ကုန်ပစ္စည်း မတွေ့ပါ။</p><button type="button" disabled={locked} className={buttonClass} onClick={() => { setQuery(""); setCategory("ALL"); setPage(1); }}>အားလုံးပြရန်</button></div>}
+            {!totalProducts && <div className="flex flex-col items-center gap-3 py-12 text-neutral-400"><Package size={32}/><p className="text-sm">{!query && productView === "favorites" ? "နှစ်သက်သောပစ္စည်း မရှိသေးပါ။" : !query && productView === "recent" ? "ရောင်းချခဲ့သောပစ္စည်း မရှိသေးပါ။" : "ကုန်ပစ္စည်း မတွေ့ပါ။"}</p><button type="button" disabled={locked} className={buttonClass} onClick={() => { setQuery(""); setCategory("ALL"); setProductView("all"); setStockFilter("all"); setPage(1); }}>အားလုံးပြရန်</button></div>}
           </div>
-          {totalProducts > 0 && <nav aria-label="Product pagination" className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-t border-neutral-200/70 pt-2 dark:border-white/10"><span className="text-xs tabular-nums text-neutral-500">Page {currentPage} / {totalPages}</span><div className="flex flex-wrap items-center gap-1"><button type="button" aria-label="Previous product page" disabled={locked || currentPage === 1} onClick={() => setPage(currentPage - 1)} className={buttonClass}><ChevronLeft size={18}/></button>{visiblePages.map((value,index) => <span key={value} className="flex items-center gap-1">{index > 0 && value - visiblePages[index-1] > 1 && <span className="text-xs text-neutral-400">…</span>}<button type="button" aria-current={value === currentPage ? "page" : undefined} disabled={locked} onClick={() => setPage(value)} className={`min-h-11 min-w-11 rounded-lg px-2 text-xs font-semibold tabular-nums disabled:opacity-50 ${value === currentPage ? "bg-blue-600 text-white" : "bg-neutral-100 dark:bg-white/10"}`}>{value}</button></span>)}<button type="button" aria-label="Next product page" disabled={locked || currentPage === totalPages} onClick={() => setPage(currentPage + 1)} className={buttonClass}><ChevronRight size={18}/></button></div></nav>}
+          <nav aria-label="Product pagination" className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-neutral-200/70 pt-1.5 dark:border-white/10">
+            <span aria-live="polite" className="text-xs tabular-nums text-neutral-500 dark:text-neutral-400">{totalProducts ? startIndex + 1 : 0}–{endIndex} / {totalProducts}</span>
+            <div className="flex items-center gap-1">
+              <button type="button" aria-label="Previous product page" disabled={locked || currentPage === 1} onClick={() => setPage(currentPage - 1)} className={toolbarButton}><ChevronLeft size={18}/></button>
+              <span className="min-w-14 text-center text-xs font-semibold tabular-nums sm:hidden">{currentPage} / {totalPages}</span>
+              <div className="hidden items-center gap-1 sm:flex">{visiblePages.map((value, index) => <span key={value} className="flex items-center gap-1">{index > 0 && value - visiblePages[index - 1] > 1 && <span className="text-xs text-neutral-400">…</span>}<button type="button" aria-current={value === currentPage ? "page" : undefined} disabled={locked} onClick={() => setPage(value)} className={`min-h-11 min-w-11 rounded-lg px-2 text-xs font-semibold tabular-nums disabled:opacity-50 ${value === currentPage ? "bg-blue-600 text-white" : "bg-neutral-100 dark:bg-white/10"}`}>{value}</button></span>)}</div>
+              <button type="button" aria-label="Next product page" disabled={locked || currentPage === totalPages} onClick={() => setPage(currentPage + 1)} className={toolbarButton}><ChevronRight size={18}/></button>
+            </div>
+            <label className="flex items-center gap-1 text-xs text-neutral-500 dark:text-neutral-400"><span className="hidden lg:inline">Per page</span><select aria-label="Products per page" value={pageSize} disabled={locked} onChange={event => { setPageSize(Number(event.target.value)); setPage(1); }} className="h-11 rounded-lg border border-neutral-200 bg-white px-2 dark:border-white/10 dark:bg-neutral-900 dark:text-neutral-100">{PAGE_SIZES.map(size => <option key={size} value={size}>{size}</option>)}</select></label>
+          </nav>
         </section>
         <aside className={`${panel} flex min-h-[420px] min-w-0 flex-col overflow-hidden md:min-h-0`}>
           <div className="flex shrink-0 items-center justify-between border-b border-neutral-200/70 p-3 dark:border-white/10"><div className="flex items-center gap-2"><ShoppingCart size={21} className="text-blue-600"/><h2 className="font-semibold">Current Sale</h2></div><span className="rounded-lg bg-blue-500/10 px-3 py-1.5 text-xs font-semibold text-blue-600">{cart.length} Items</span></div>
@@ -402,6 +589,7 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
         </aside>
       </div>
       {/* Keep dialog state mounted under the guard's inert, invisible wrapper. */}
+      {cameraOpen && !locked && <ProductBarcodeScanner onClose={closeCamera} onManual={manualBarcode} onRead={handleCameraBarcode}/>}
       {selectedProduct && <ProductSaleDialog key={`${selectedProduct.id}-${editingProduct ?? "new"}`} product={selectedProduct} availableStock={fromQuantityMinor(remainingStockMinor(selectedProduct, cart, editingProduct))} initialQuantity={editingLine?.qty} initialSaleUnit={editingLine?.saleUnit} initialCustomLineTotal={editingLine?.customLineTotal} onClose={closeProductDialog} onConfirm={confirmProduct}/>}
       {paymentOpen && <div className="fixed inset-0 z-50 flex items-center justify-center overflow-hidden bg-black/60 p-2 backdrop-blur-sm sm:p-4 print:hidden"><section role="dialog" aria-modal={!staffLocked} aria-labelledby="payment-title" className="flex max-h-[calc(100dvh-1rem)] w-full max-w-[960px] min-w-0 flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-blue-500/20 dark:bg-neutral-950 sm:max-h-[calc(100dvh-2rem)]" onKeyDown={event => { if (event.key === "Escape") closePayment(); }}>
         <header className="flex shrink-0 items-center justify-between border-b border-neutral-200/70 px-4 py-3 dark:border-white/10"><div className="flex min-w-0 items-center gap-3"><Image src={BRAND_LOGO} alt="Binhlaig" width={44} height={44} className="size-11 shrink-0 rounded-xl object-contain"/><div className="min-w-0"><h2 id="payment-title" className="text-xl font-semibold">Payment</h2><p className="text-xs text-neutral-500">ငွေပေးချေမှု</p></div></div><div className="flex gap-2"><button type="button" onClick={onLock} aria-label="Lock POS" className={buttonClass}><LockKeyhole size={20}/></button><button type="button" disabled={staffLocked || busy || uncertain} onClick={closePayment} aria-label="Close payment" className={buttonClass}><X size={20}/></button></div></header>
@@ -419,3 +607,4 @@ function MiniShopPOSWorkspace({ initialProducts, staff, locked: staffLocked, onL
     </main>
   );
 }
+

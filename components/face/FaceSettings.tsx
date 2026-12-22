@@ -94,6 +94,15 @@ export default function FaceSettings() {
         <Field label="Embedding / Recognition"><Indicator value={status?.embeddingModel} kind="model" /></Field>
         <Field label="Liveness / PAD"><Indicator value={status?.livenessModel} kind="model" /></Field>
       </dl><p className="text-xs leading-6 text-slate-500">Model ဖွင့်နိုင်ခြင်းတစ်ခုတည်းဖြင့် အထောက်အထား အတည်ပြု၍ မရပါ။ Backend ၏ လုံခြုံရေးအတည်ပြုချက် လိုအပ်ပါသည်။</p></section>
+      <section className={card} aria-labelledby="face-security-title"><h3 id="face-security-title" className="text-sm font-semibold">Security</h3><dl className="text-sm">
+        <Field label="Detection biometric validation"><Indicator value={status?.detectionReady} kind="ready" /></Field>
+        <Field label="Embedding biometric validation"><Indicator value={status?.embeddingReady} kind="ready" /></Field>
+        <Field label="Liveness readiness"><Indicator value={status?.livenessReady} kind="ready" /></Field>
+        <Field label="Encryption configured"><Indicator value={status?.encryptionReady} kind="ready" /></Field>
+        <Field label="Calibration configured"><Indicator value={status?.thresholdReady} kind="ready" /></Field>
+        <Field label="Frontend capture protocol"><Indicator value={status?.captureSupported} kind="ready" /></Field>
+        <Field label="Secure POS handoff"><Indicator value={status?.posHandoffSupported} kind="ready" /></Field>
+      </dl></section>
       <section className={card} aria-labelledby="face-staff-title"><h3 id="face-staff-title" className="text-sm font-semibold">Staff Registration</h3><dl className="text-sm">
         <Field label="Registered staff count">{status?.registeredCount ?? <span className="text-amber-700 dark:text-amber-300">Backend မှ အရေအတွက် မပေးထားပါ</span>}</Field>
         <Field label="Backend enrollment readiness"><Indicator value={status?.enrollmentSupported} kind="ready" /></Field>

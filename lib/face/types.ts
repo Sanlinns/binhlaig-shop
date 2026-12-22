@@ -16,6 +16,10 @@ export interface FaceStatus {
   shopEnabled: boolean | null; settingsVersion: number | null; settingsErrorCode: string | null;
   detectionModel: string | null; embeddingModel: string | null; livenessModel: string | null;
   canEnableShop: boolean;
+  enrollmentReady: boolean | null;
+  detectionReady: boolean | null; embeddingReady: boolean | null; livenessReady: boolean | null;
+  encryptionReady: boolean | null; thresholdReady: boolean | null;
+  captureSupported: boolean; posHandoffSupported: boolean;
   /** These require an approved capture protocol / compatible POS handoff, absent in the current contract. */
   canEnroll: boolean; canUnlock: boolean;
   settingEnabled: boolean | null; registeredCount: number | null; updatedAt: string | null;

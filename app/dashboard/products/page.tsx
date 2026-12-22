@@ -6,6 +6,7 @@ import { redirect } from "next/navigation";
 import {
   Plus,
   FileSpreadsheet,
+  Barcode,
   CheckCircle2,
 } from "lucide-react";
 
@@ -161,6 +162,9 @@ async function ShopProductsContent({
 
           {/* Product actions */}
           <div className="flex flex-wrap items-center gap-2">
+            <Link href="/dashboard/products/barcodes" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-blue-500/10 px-4 text-sm font-semibold text-blue-600 hover:bg-blue-500/20 dark:text-blue-300">
+              <Barcode size={18} /> Barcode Labels
+            </Link>
 
             <Link
               href="/dashboard/products/create"
@@ -239,3 +243,4 @@ export default function ShopProductsPage(
     </Suspense>
   );
 }
+

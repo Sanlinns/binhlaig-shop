@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { SwitchCamera, X } from "lucide-react";
+import { Maximize, SwitchCamera, X } from "lucide-react";
 import type { FaceDetector } from "@mediapipe/tasks-vision";
 import { openCamera, stopCamera, cameraError } from "@/lib/face/camera";
 import { createFaceDetector } from "@/lib/face/detector";
@@ -21,6 +21,8 @@ export default function FaceCamera({ onClose }: { onClose: () => void }) {
   const [status, setStatus] = useState<FaceGuidance>("none");
   const [progress, setProgress] = useState(0);
   const [ready, setReady] = useState(false);
+  const [resolution, setResolution] = useState("");
+  const [detectorError, setDetectorError] = useState("");
 
   useEffect(() => {
     const el = dialog.current!;
@@ -89,7 +91,7 @@ export default function FaceCamera({ onClose }: { onClose: () => void }) {
       }
     }
     async function start() {
-      setError(""); setReady(false); setProgress(0); setStatus("none");
+      setError(""); setDetectorError(""); setResolution(""); setReady(false); setProgress(0); setStatus("none");
       try {
         if (document.visibilityState !== "visible") throw new Error("ကင်မရာဖွင့်ရန် စာမျက်နှာသို့ ပြန်လာပေးပါ။");
         stream = await openCamera(front, controller.signal);
@@ -100,7 +102,13 @@ export default function FaceCamera({ onClose }: { onClose: () => void }) {
         await el.play();
         if (controller.signal.aborted) return;
         // A slow model load may complete after unmount. Close its resource immediately.
-        const loaded = await createFaceDetector();
+        setResolution(`${el.videoWidth} × ${el.videoHeight}`);
+        let loaded: FaceDetector;
+        try { loaded = await createFaceDetector(); }
+        catch {
+          if (!controller.signal.aborted) setDetectorError("မျက်နှာရှာဖွေမှု မရနိုင်ပါ။ ကင်မရာကို ဆက်လက်စမ်းသပ်နိုင်ပါသည်။ Retry ဖြင့် ပြန်စမ်းပါ။");
+          return;
+        }
         if (controller.signal.aborted) { loaded.close(); return; }
         detector = loaded; setReady(true); tick();
       } catch (e) {
@@ -124,17 +132,17 @@ export default function FaceCamera({ onClose }: { onClose: () => void }) {
     </header>
     <div className="relative mx-auto flex min-h-40 items-center justify-center overflow-hidden rounded-2xl bg-black">
       <div className="relative" style={{ aspectRatio: aspect, width: `min(100%, calc(55dvh * ${aspect}))` }}>
-        <video ref={video} onLoadedMetadata={e => setAspect(e.currentTarget.videoWidth / e.currentTarget.videoHeight || 16 / 9)} onResize={e => setAspect(e.currentTarget.videoWidth / e.currentTarget.videoHeight || 16 / 9)} playsInline muted className={`block h-full w-full object-contain ${mirrored ? "-scale-x-100" : ""}`} />
+        <video ref={video} onLoadedMetadata={e => setAspect(e.currentTarget.videoWidth / e.currentTarget.videoHeight || 16 / 9)} onResize={e => setAspect(e.currentTarget.videoWidth / e.currentTarget.videoHeight || 16 / 9)} playsInline muted autoPlay className={`block h-full w-full object-contain ${mirrored ? "-scale-x-100" : ""}`} />
         {/* SVG uses the same contain geometry as video, including portrait camera output. */}
         <svg aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
           <ellipse cx="50" cy="50" rx="34" ry="44" fill="none" stroke={progress === 1 ? "#34d399" : "#22d3ee"} strokeWidth=".5" strokeDasharray="2 1" />
         </svg>
       </div>
     </div>
-    <div className="mt-4 space-y-4">
-      {error ? <p role="alert" className="text-sm leading-7 text-amber-200">{error}</p> : ready ? <FaceGuide status={status} progress={progress} /> : <p role="status">ကင်မရာနှင့် Model ကို ပြင်ဆင်နေပါသည်…</p>}
+    <div className="mt-4 space-y-4">{resolution && <p role="status" className="text-sm text-cyan-200">Camera ready · {resolution}</p>}{detectorError && <p role="alert" className="text-sm text-amber-200">{detectorError}</p>}
+      {error ? <p role="alert" className="text-sm leading-7 text-amber-200">{error}</p> : ready ? <FaceGuide status={status} progress={progress} /> : !detectorError && <p role="status">ကင်မရာနှင့် Model ကို ပြင်ဆင်နေပါသည်…</p>}
       <p className="text-xs leading-6 text-slate-400">စမ်းသပ်မှုသာဖြစ်သည်။ ပုံရိုက်ခြင်း၊ ပေးပို့ခြင်း၊ သိမ်းဆည်းခြင်း မပြုလုပ်ပါ။ မျက်နှာရှာဖွေမှုသည် အထောက်အထား သို့မဟုတ် အသက်ရှိကြောင်း အတည်ပြုမှု မဟုတ်ပါ။</p>
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap gap-3"><button type="button" onClick={() => { const el = dialog.current; if (el?.requestFullscreen) void el.requestFullscreen().catch(() => setError("Fullscreen is unavailable in this browser.")); }} className="flex min-h-12 items-center gap-2 rounded-xl bg-white/10 px-5"><Maximize size={20} />Fullscreen</button>
         <button type="button" onClick={() => setFront(v => !v)} className="flex min-h-12 items-center gap-2 rounded-xl bg-blue-600 px-5"><SwitchCamera size={20} /> ကင်မရာပြောင်းရန်</button>
         <button type="button" onClick={() => setAttempt(v => v + 1)} className="min-h-12 rounded-xl bg-white/10 px-5">Retry</button>
         <button type="button" onClick={onClose} className="min-h-12 rounded-xl bg-white/10 px-5">ပိတ်ရန်</button>

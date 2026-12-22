@@ -65,6 +65,19 @@ export function normalizeFaceStatus(input: unknown, options: {
   if (errorCode && errorCode !== "FACE_READY") add(errorCode);
   if (settingsErrorCode && settingsSupported !== false) add(settingsErrorCode);
   const registered = options.staffSelected ? bool(data.registered) : null;
+  const readiness = (state: string | null) => state === null ? null : state === "READY";
+  const detectionReady = readiness(detectionModel), embeddingReady = readiness(embeddingModel), livenessReady = readiness(livenessModel);
+  const enrollmentReady = bool(data.enrollmentSupported);
+  // These are frontend implementation capabilities, not claims that a remote
+  // boolean can authorize an as-yet unimplemented evidence/session protocol.
+  const captureSupported: boolean = false;
+  const posHandoffSupported: boolean = false;
+  const encryptionReady = errorCode === "FACE_ENCRYPTION_UNAVAILABLE" ? false : null;
+  const thresholdReady = errorCode === "FACE_THRESHOLD_UNAVAILABLE" ? false : null;
+  const secure = options.frontendEnabled && options.backendConnected && backendEnabled === true && shopEnabled === true &&
+    [detectionReady, embeddingReady, livenessReady, encryptionReady, thresholdReady].every(value => value === true);
+  const canEnroll = secure && enrollmentReady === true && captureSupported;
+  const canUnlock = secure && authenticationReady === true && bool(data.verificationSupported) === true && captureSupported && posHandoffSupported;
   // Backend readiness and frontend workflow compatibility are separate. The current
   // reference contract has neither an approved PAD evidence protocol nor a POS
   // redeem flow compatible with the owner-bound/shared POS sessions in this app.
@@ -79,7 +92,8 @@ export function normalizeFaceStatus(input: unknown, options: {
     modelReadiness: models ? { enabled: bool(models.enabled), available: bool(models.available), detectionModel, embeddingModel, livenessModel } : null,
     registeredCount: count(data.registeredCount), updatedAt: timestamp(data.updatedAt), checkedAt: options.checkedAt,
     registered, registeredAt: registered === true ? timestamp(data.registeredAt) : null,
-    code: errorCode, errorCode, blockers, canEnableShop, canEnroll: false, canUnlock: false,
+    enrollmentReady, detectionReady, embeddingReady, livenessReady, encryptionReady, thresholdReady, captureSupported, posHandoffSupported,
+    code: errorCode, errorCode, blockers, canEnableShop, canEnroll, canUnlock,
     message: blockers[0]?.message ?? (authenticationReady === true ? faceMessage("FACE_POS_HANDOFF_UNSUPPORTED") : FACE_UNAVAILABLE),
   };
 }

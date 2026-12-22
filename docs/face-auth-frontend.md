@@ -108,3 +108,11 @@ Vercel references: [environment variables](https://vercel.com/docs/environment-v
 - Existing auth suite: fails at the existing assertion `staff selector fails closed without durable controls`, matching the prior documented baseline. No auth implementation/test was changed.
 
 Automated provider/camera/DOM tests use mocks and do not establish production PAD, live backend interoperability or physical tablet behavior. No tests were removed or disabled. No deployment was performed.
+
+## Camera Test follow-up
+
+Camera Test now displays the actual video resolution, requests autoplay with inline muted playback, and offers browser fullscreen when supported. If MediaPipe initialization fails, the preview remains open with an explicit detection-unavailable warning; Retry restarts camera and detector initialization. This fallback never marks face positioning ready or enables enrollment/authentication. Existing hidden-page and unmount cleanup still stops the stream.
+
+The current checkout has no adjacent Spring repository. The checked-in contract copy remains the available reference; latest backend source and deployed compatibility were not independently confirmed. Registration and unlock remain blocked by the documented PAD protocol and owner-session redemption incompatibility. No new API formats or successful biometric responses were introduced.
+
+Registration dialog now includes independent Camera Test and expandable administrator diagnostics. Capability normalization separates enrollment, model readiness, unknown encryption/calibration readiness and frontend capture/handoff support. Backend READY model states alone cannot enable enrollment. No approved capture implementation exists in the available contract, so capture and POS handoff remain explicitly unsupported; no photographic enrollment handler or fabricated success was added.
