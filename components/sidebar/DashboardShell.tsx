@@ -17,6 +17,7 @@ export default function DashboardShell({
   const pathname = usePathname();
 
   const isPOSPage =
+    pathname === "/dashboard/products/check" ||
     pathname === "/dashboard/pos" ||
     pathname.startsWith("/dashboard/pos/");
 

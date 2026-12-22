@@ -12,10 +12,11 @@ import {
   IconSettings,
   IconShoppingCart,
   IconBuildingWarehouse,
+  IconBarcode
 } from "@tabler/icons-react";
 
-import { FaRegFileCode } from "react-icons/fa";
 import { IconUsers } from "@tabler/icons-react";
+
 
 import {
   BiSpreadsheet,
@@ -73,6 +74,14 @@ export const dashboardNavItems = [
     ),
     href: "/dashboard/products-sheet",
   },
+  {
+  title: "Product Checker",
+  icon: (
+    <IconBarcode className="h-full w-full text-blue-600" />
+  ),
+  href: "/dashboard/products/check",
+  match: "exact" as const,
+},
 
   {
     title: "Package",

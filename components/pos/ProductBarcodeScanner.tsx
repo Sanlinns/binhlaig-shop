@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { Camera, ScanLine, SwitchCamera, X, RefreshCw, Flashlight } from "lucide-react";
 
 type Props = {
+  embedded?: boolean;
   onClose: () => void;
   onManual: () => void;
   // null = product accepted; a message = operator must retry.
@@ -31,7 +32,7 @@ type CameraControls = MediaTrackConstraintSet & {
 const NATIVE_FORMATS = ["ean_13", "ean_8", "upc_a", "upc_e", "code_128", "code_39", "itf", "codabar"];
 const SCAN_DELAY_MS = 85;
 
-export default function ProductBarcodeScanner({ onClose, onManual, onRead }: Props) {
+export default function ProductBarcodeScanner({ embedded = false, onClose, onManual, onRead }: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const trackRef = useRef<MediaStreamTrack | null>(null);
@@ -53,10 +54,10 @@ export default function ProductBarcodeScanner({ onClose, onManual, onRead }: Pro
 
   useEffect(() => {
     const dialog = dialogRef.current;
-    if (!dialog) return;
+    if (embedded || !dialog) return;
     dialog.showModal();
     return () => { if (dialog.open) dialog.close(); };
-  }, []);
+  }, [embedded]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -66,6 +67,7 @@ export default function ProductBarcodeScanner({ onClose, onManual, onRead }: Pro
     let timer: number | undefined;
     let detector: NativeDetector | null = null;
     pausedRef.current = false;
+    let lastAccepted = "";
 
     function stop() {
       stopped = true;
@@ -94,11 +96,14 @@ export default function ProductBarcodeScanner({ onClose, onManual, onRead }: Pro
     function accept(code: string) {
       if (stopped || pausedRef.current) return;
       const value = code.trim();
-      if (!value) return;
+      if (!value || (embedded && value === lastAccepted)) return;
       pausedRef.current = true;
       const message = latest.current.onRead(value);
       if (message) {
         setRejected(message);
+      } else if (embedded) {
+        lastAccepted = value;
+        pausedRef.current = false;
       } else {
         stop();
       }
@@ -248,7 +253,7 @@ export default function ProductBarcodeScanner({ onClose, onManual, onRead }: Pro
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", leave);
     };
-  }, [front, attempt]);
+  }, [front, attempt, embedded]);
 
   function restart(switchLens: boolean) {
     setProblem(""); setRejected(""); setReady(false);
@@ -278,10 +283,8 @@ export default function ProductBarcodeScanner({ onClose, onManual, onRead }: Pro
     } catch { /* Device does not expose reliable torch control. */ }
   }
 
-  return (
-    <dialog ref={dialogRef} aria-label="Product Barcode Scanner"
-      onCancel={event => { event.preventDefault(); onClose(); }}
-      className="fixed inset-0 m-auto flex max-h-[96dvh] w-[min(96vw,1100px)] max-w-none flex-col gap-3 overflow-y-auto rounded-2xl bg-slate-950 p-3 text-white shadow-2xl backdrop:bg-black/75 sm:p-4">
+  const content = (
+    <>
       <header className="flex shrink-0 items-center gap-3">
         <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-blue-600"><ScanLine size={24}/></span>
         <div className="min-w-0 flex-1">
@@ -290,7 +293,7 @@ export default function ProductBarcodeScanner({ onClose, onManual, onRead }: Pro
         </div>
         <button type="button" aria-label="Close scanner" onClick={onClose} className="grid size-11 shrink-0 place-items-center rounded-xl bg-white/10"><X size={22}/></button>
       </header>
-      <div className="relative flex min-h-[180px] h-[min(65dvh,620px)] shrink-0 items-center justify-center overflow-hidden rounded-xl bg-black">
+      <div className={`relative flex min-h-[180px] shrink-0 items-center justify-center overflow-hidden rounded-xl bg-black ${embedded ? "aspect-video w-full" : "h-[min(65dvh,620px)]"}`}>
         <video ref={videoRef} muted playsInline autoPlay className="absolute inset-0 h-full w-full object-contain"/>
         {ready && <div aria-hidden="true" className="pointer-events-none absolute inset-[5%] rounded-2xl border-2 border-dashed border-sky-300/75">
           <div className="absolute inset-x-0 top-0 flex justify-center"><span className="rounded-b-lg bg-black/60 px-3 py-1 text-xs text-white">Full-frame scan</span></div>
@@ -310,6 +313,11 @@ export default function ProductBarcodeScanner({ onClose, onManual, onRead }: Pro
         {zoomRange && <label className="flex min-h-11 min-w-32 flex-1 items-center gap-2 text-xs">Zoom<input type="range" aria-label="Camera zoom" min={zoomRange.min} max={Math.min(zoomRange.max, Math.max(zoomRange.min, 3))} step={zoomRange.step || 0.1} value={zoom} onChange={event => void updateZoom(event)} className="min-w-0 flex-1 accent-blue-500"/></label>}
         <button type="button" onClick={onManual} className="ml-auto inline-flex min-h-11 items-center gap-2 rounded-lg bg-white/10 px-3 text-sm"><Camera size={18}/> Barcode ရိုက်ရန်</button>
       </div>
-    </dialog>
+    </>
   );
+
+  if (embedded) return <section aria-label="Product Barcode Scanner" className="flex w-full min-w-0 flex-col gap-3 rounded-2xl bg-slate-950 p-3 text-white sm:p-4">{content}</section>;
+  return <dialog ref={dialogRef} aria-label="Product Barcode Scanner"
+    onCancel={event => { event.preventDefault(); onClose(); }}
+    className="fixed inset-0 m-auto flex max-h-[96dvh] w-[min(96vw,1100px)] max-w-none flex-col gap-3 overflow-y-auto rounded-2xl bg-slate-950 p-3 text-white shadow-2xl backdrop:bg-black/75 sm:p-4">{content}</dialog>;
 }
