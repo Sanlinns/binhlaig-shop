@@ -11,9 +11,18 @@ import {
   ShieldCheck,
   Monitor,
   ArrowUpRight,
+  Download,
 } from "lucide-react";
 
 const settingsItems = [
+  {
+    title: "Install Apps",
+    description: "Tablet Home Screen တွင် POS နှင့် Product Checker ထည့်သွင်းရန်",
+    icon: Download,
+    color: "text-blue-600",
+    background: "bg-blue-500/10",
+    href: "/install",
+  },
   {
     title: "Receipt Settings",
     description:

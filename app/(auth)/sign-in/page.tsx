@@ -2,6 +2,7 @@
 
 import { Suspense, useRef, useState, type FormEvent } from "react";
 import SessionNotice from "@/components/auth/SessionNotice";
+import { pwaLoginDestination } from "@/lib/pwa/apps";
 
 const connectionError = "ချိတ်ဆက်၍ မရပါ။ ခဏနေ ပြန်ကြိုးစားပါ။";
 
@@ -36,7 +37,7 @@ function SignInForm() {
         body: JSON.stringify({ shopCode, username, password }),
       });
       if (response.ok) {
-        window.location.replace("/dashboard");
+        window.location.replace(pwaLoginDestination(new URLSearchParams(window.location.search).get("next")));
         return;
       }
       const data = await response.json().catch(() => null);

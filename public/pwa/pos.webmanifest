@@ -1,0 +1,15 @@
+{
+  "id": "/install/pos",
+  "name": "Binhlaig Smart POS",
+  "short_name": "Binhlaig POS",
+  "description": "Binhlaig Shop POS Register",
+  "start_url": "/install/pos?launch=1",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#071633",
+  "theme_color": "#071633",
+  "icons": [
+    { "src": "/pwa/pos-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/pwa/pos-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
