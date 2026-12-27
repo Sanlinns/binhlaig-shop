@@ -12,16 +12,19 @@ import {
   IconSettings,
   IconShoppingCart,
   IconBuildingWarehouse,
-  IconBarcode
+  IconBarcode,
+  IconBuildingStore
 } from "@tabler/icons-react";
 
 import { IconUsers } from "@tabler/icons-react";
+
 
 
 import {
   BiSpreadsheet,
   BiSolidPackage,
 } from "react-icons/bi";
+import { Building } from "lucide-react";
 
 export const dashboardNavItems = [
   {
@@ -40,6 +43,7 @@ export const dashboardNavItems = [
   href: "/dashboard/sales",
 },
 
+
   // Mini Shop POS Register
   {
     title: "POS Register",
@@ -47,6 +51,13 @@ export const dashboardNavItems = [
       <IconShoppingCart className="h-full w-full text-blue-600" />
     ),
     href: "/dashboard/pos",
+  },
+    {
+    title: "sale report",
+    icon: (
+      <Building className="h-full w-full text-blue-600" />
+    ),
+    href: "/dashboard/reports",
   },
 
   {
@@ -91,6 +102,12 @@ export const dashboardNavItems = [
     href: "/dashboard/products",
   },
 
+  {
+    title: "Online Market",
+    icon: <IconBuildingStore className="h-full w-full text-orange-600" />,
+    href: "/dashboard/online-market",
+    match: "exact" as const,
+  },
   {
     title: "Code Notes",
     icon: (
@@ -138,3 +155,4 @@ export const dashboardNavItems = [
     href: "/dashboard/settings",
   },
 ];
+

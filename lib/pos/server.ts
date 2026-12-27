@@ -150,12 +150,26 @@ export async function springRequest(path: string, token: string, options: Reques
     const errorData = data && typeof data === "object" && !Array.isArray(data) ? data as SpringErrorResponse : null;
     const message = readErrorMessage(errorData, response.status);
     const code = typeof errorData?.code === "string" ? errorData.code : typeof errorData?.errorCode === "string" ? errorData.errorCode : `SPRING_HTTP_${response.status}`;
-    console.error("[POS Spring API Error]", {
-      path, method, status: response.status, statusText: response.statusText,
-      contentType, code, message, timestamp: errorData?.timestamp,
-      duration: Date.now() - startedAt,
-      ...(IS_DEVELOPMENT ? { detail: errorData?.detail, backendMessage: errorData?.message, backendError: errorData?.error } : {}),
-    });
+    // A shop can legitimately have no registered online storefront yet.
+    // Preserve the typed 404 for the caller while avoiding a dev error overlay.
+    const marketStoreNotRegistered =
+      method === "GET" &&
+      path === "/api/market/merchant/store" &&
+      response.status === 404 &&
+      /online store not registered/i.test(message);
+
+    if (marketStoreNotRegistered) {
+      if (IS_DEVELOPMENT) {
+        console.info("[Online Market] Store not registered", { path, status: response.status });
+      }
+    } else {
+      console.error("[POS Spring API Error]", {
+        path, method, status: response.status, statusText: response.statusText,
+        contentType, code, message, timestamp: errorData?.timestamp,
+        duration: Date.now() - startedAt,
+        ...(IS_DEVELOPMENT ? { detail: errorData?.detail, backendMessage: errorData?.message, backendError: errorData?.error } : {}),
+      });
+    }
     throw new POSApiError(message, response.status, code, IS_DEVELOPMENT ? {
       detail: errorData?.detail, error: errorData?.error, timestamp: errorData?.timestamp,
     } : undefined);
