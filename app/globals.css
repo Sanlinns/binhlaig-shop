@@ -25,9 +25,26 @@ body {
   font-family: Arial, Helvetica, sans-serif;
 }
 
+
+
+/* =====================================================
+   BINHLAIG SHOP HOME ANIMATION
+===================================================== */
+
+@keyframes home-chart-draw {
+  from {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 1;
+  }
+
+  to {
+    stroke-dasharray: 1;
+    stroke-dashoffset: 0;
+  }
+}
+
 /* binhlaig-ui-theme:start */
 @custom-variant dark (&:where(.dark, .dark *));
-
 
 :root {
   --ink: #081227;
@@ -151,8 +168,6 @@ body {
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-
-
 @layer base {
   * {
     @apply border-border outline-ring/50;
@@ -162,19 +177,3 @@ body {
   }
 }
 /* binhlaig-ui-theme:end */
-
-/* =====================================================
-   BINHLAIG SHOP HOME ANIMATION
-===================================================== */
-
-@keyframes home-chart-draw {
-  from {
-    stroke-dasharray: 1;
-    stroke-dashoffset: 1;
-  }
-
-  to {
-    stroke-dasharray: 1;
-    stroke-dashoffset: 0;
-  }
-}
