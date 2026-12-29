@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { SetStateAction, useEffect, useRef, useState, type FormEvent } from "react";
+import OpeningCostDialog from "./OpeningCostDialog";
 import Link from "next/link";
 import {
   AlertTriangle, ArrowLeft, CheckCircle2, CreditCard, Loader2,
@@ -165,6 +166,7 @@ function PurchaseDetail({ purchaseId }: Props) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [reload, setReload] = useState(0);
+  const [opening,setOpening] = useState(false);
   const [action, setAction] = useState<Action | null>(null);
   const [busy, setBusy] = useState(false);
   const [uncertain, setUncertain] = useState(false);
@@ -180,7 +182,7 @@ function PurchaseDetail({ purchaseId }: Props) {
   const savingRef = useRef(false);
   const aliveRef = useRef(true);
 
-  const locked = busy || uncertain;
+  const locked = busy || uncertain || opening;
   const ready = !!detail && !loading && !loadError && !locked;
 
   useEffect(() => {
@@ -301,7 +303,11 @@ function PurchaseDetail({ purchaseId }: Props) {
         setError(`${message(err)}\nရလဒ်ကို အတည်မပြုနိုင်သေးပါ။ မူလ တောင်းဆိုမှုနံပါတ်နှင့် မူလအချက်အလက်များဖြင့်သာ ပြန်ကြိုးစားပါ။`);
       } else {
         pendingRef.current = null;
-        setError(message(err));
+        if (pending.action === "confirm" && ((err instanceof PurchaseError && err.code === "INVENTORY_COST_UNKNOWN") ||
+            message(err).includes("Initialize reviewed opening inventory cost"))) {
+          setAction(null);
+          setError("မူလလက်ကျန် အရင်းစျေး မသတ်မှတ်ရသေးပါ။ အောက်တွင် ပစ္စည်းရွေးပြီး စစ်ဆေးပါ။");
+        } else setError(message(err));
         setLoading(true);
         setReload(v => v + 1);
       }
@@ -335,6 +341,17 @@ function PurchaseDetail({ purchaseId }: Props) {
       </Heading>
       <ErrorBox message={loadError} />
       <ErrorBox message={error} />
+      {detail?.status === "DRAFT" && detail.items.length > 0 && <>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-400/25 bg-indigo-500/5 p-3 text-sm">
+          <p className="leading-7">လက်ကျန်ရှိပြီး အရင်းစျေး မသတ်မှတ်ရသေးသော ပစ္စည်းအတွက်သာ</p>
+          <button type="button" className={button} disabled={!ready || !!action}
+            onClick={()=>setOpening(true)}>မူလအရင်းစျေး သတ်မှတ်ရန်</button>
+        </div>
+        {opening && <OpeningCostDialog purchaseId={purchaseId} shopId={detail.shopId}
+          version={detail.version} items={detail.items} currency={c}
+          onClose={()=>{setOpening(false);refresh();}}
+          onSaved={(msg: SetStateAction<string>)=>{setOpening(false);setError("");setNotice(msg);refresh();}}/>}
+      </>}
       {notice && <div role="status" className="flex items-start gap-2 rounded-xl bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300"><CheckCircle2 size={19} className="shrink-0" />{notice}</div>}
       {uncertain && pendingRef.current && (
         <section role="alert" className="space-y-3 rounded-xl bg-amber-500/10 p-4 text-amber-800 ring-1 ring-amber-500/30 dark:text-amber-200">
@@ -430,3 +447,4 @@ function PurchaseDetail({ purchaseId }: Props) {
     </main>
   );
 }
+
