@@ -20,6 +20,7 @@ import {
   Search,
   RefreshCw,
   Eye,
+  Trash2,
   ChevronLeft,
   ChevronRight,
   Loader2,
@@ -1128,7 +1129,112 @@ function PurchaseDialog({
    MAIN PURCHASE DASHBOARD
 ======================================== */
 
+type CancelDraftBody = { requestId: string; version: number; reason: string };
+
+function CancelDraftDialog({ row, close }: {
+  row: Purchase;
+  close: (cancelled: boolean) => void;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const lock = useRef(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<CancelDraftBody | null>(null);
+  const [problem, setProblem] = useState("");
+  const [blocked, setBlocked] = useState(false);
+
+  useEffect(() => {
+    const node = dialog.current!;
+    node.showModal();
+    return () => node.close();
+  }, []);
+
+  async function submit() {
+    if (lock.current || blocked || !reason.trim() || row.status !== "DRAFT") return;
+    lock.current = true;
+    setBusy(true);
+    setProblem("");
+    let body = pending;
+    let sent = false;
+    try {
+      const path = "purchases/" + row.id;
+      const current = await api<Purchase>(path);
+      if (current.id !== row.id || current.purchaseNo !== row.purchaseNo) {
+        setBlocked(true);
+        setProblem("ဝယ်ယူစာရင်း မကိုက်ညီပါ။ ပိတ်ပြီး ပြန်စစ်ပါ။");
+        return;
+      }
+      if (current.status === "CANCELLED") {
+        close(true);
+        return;
+      }
+      const version = current.version;
+      if (current.status !== "DRAFT" || typeof version !== "number" ||
+          !Number.isSafeInteger(version) || version < 0 ||
+          (row.version != null && row.version !== version) ||
+          (body && body.version !== version) ||
+          current.grandTotal !== row.grandTotal || current.currency !== row.currency ||
+          current.purchaseDate !== row.purchaseDate) {
+        setBlocked(true);
+        setProblem("စာရင်းပြောင်းလဲသွားပါပြီ။ မပယ်ဖျက်ရသေးပါ။ ပိတ်ပြီး ပြန်စစ်ပါ။");
+        return;
+      }
+      body ??= { requestId: crypto.randomUUID(), version, reason: reason.trim() };
+      sent = true;
+      const result = await api<Purchase>(path + "/cancel", body);
+      if (result?.id !== row.id || result.purchaseNo !== row.purchaseNo || result.status !== "CANCELLED") {
+        throw new Error("Unconfirmed cancellation");
+      }
+      close(true);
+    } catch (err) {
+      if (body && (pending || (sent && (!(err instanceof PurchaseError) ||
+          err.uncertain || !err.status || err.status >= 500 || [408,429].includes(err.status))))) {
+        setPending(body);
+        setProblem("ပယ်ဖျက်ပြီးကြောင်း အတည်မပြုနိုင်သေးပါ။ ပြန်စစ်လျှင် မူလမူကြမ်း ဖြစ်နေသေးမှသာ မူလ Request ID ဖြင့် ထပ်ပို့ပါမည်။");
+      } else {
+        if (err instanceof PurchaseError && err.status === 409) setBlocked(true);
+        setProblem(errorMessage(err));
+      }
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <dialog ref={dialog} aria-labelledby="cancel-purchase-title"
+      onCancel={event => { event.preventDefault(); if (!lock.current) close(false); }}
+      className="fixed inset-0 m-auto max-h-[90dvh] w-[min(92vw,440px)] overflow-auto rounded-3xl bg-white p-6 text-sm leading-7 text-neutral-900 shadow-2xl backdrop:bg-black/50 dark:bg-neutral-900 dark:text-neutral-100">
+      <h2 id="cancel-purchase-title" className="text-lg font-semibold">ဝယ်ယူမူကြမ်း ပယ်ဖျက်မလား။</h2>
+      <div className="my-4 rounded-xl bg-neutral-500/10 p-3">
+        <strong>{row.purchaseNo}</strong> · {row.purchaseDate}
+        <p>{row.supplierNameSnapshot || "—"}</p>
+        <b>{displayAmount(row.grandTotal, row.currency)}</b>
+      </div>
+      <p>ပယ်ဖျက်ပြီးရင် ဒီမူကြမ်းကို အတည်ပြုလို့ မရတော့ပါ။ CANCELLED အဖြစ် မှတ်တမ်းကျန်ပြီး ကုန်လက်ကျန် မပြောင်းပါ။</p>
+      <label className="my-4 block">ပယ်ဖျက်ရသည့် အကြောင်းရင်း
+        <textarea className={input + " mt-1 min-h-24 w-full"} rows={3} required maxLength={500}
+          placeholder="ဥပမာ - ဝယ်ယူစာရင်း နှစ်ကြိမ်ထည့်မိသည်"
+          value={reason} disabled={busy || !!pending || blocked}
+          onChange={event => setReason(event.target.value)} />
+      </label>
+      <ErrorBox message={problem} />
+      {pending && <p className="break-all text-xs">Request ID · {pending.requestId}</p>}
+      <div className="mt-4 flex flex-wrap justify-end gap-2">
+        <button className={button} type="button" disabled={busy} onClick={() => close(false)}>ပိတ်ရန်</button>
+        <button type="button" disabled={busy || !reason.trim() || blocked}
+          className="min-h-11 rounded-xl bg-red-600 px-4 text-white hover:bg-red-700 disabled:opacity-40"
+          onClick={() => void submit()}>
+          {busy ? "စစ်ဆေးနေသည်…" : pending ? "ပြန်စစ်၍ ပယ်ဖျက်ရန်" : "ပယ်ဖျက်မည်"}
+        </button>
+      </div>
+    </dialog>
+  );
+}
+
 export default function PurchaseDashboard() {
+  const [cancelRow, setCancelRow] = useState<Purchase | null>(null);
+  const [cancelNotice, setCancelNotice] = useState("");
   const shopCurrency = useShopCurrency();
   const [tab, setTab] =
     useState<DashboardTab>("overview");
@@ -2126,6 +2232,10 @@ export default function PurchaseDashboard() {
 
         <div className="mt-3 space-y-2">
           <ErrorBox message={filterError} />
+          {cancelNotice && <div role="status" className="flex items-center justify-between rounded-xl bg-emerald-500/10 px-4 py-2 text-sm">
+            {cancelNotice}
+            <button type="button" aria-label="ပိတ်ရန်" className="p-2" onClick={()=>setCancelNotice("")}><X size={16}/></button>
+          </div>}
 
           <ErrorBox message={error} />
         </div>
@@ -2249,7 +2359,7 @@ export default function PurchaseDashboard() {
                       </div>
                     </td>
 
-                    <td className="px-2 py-3 text-center">
+                    <td className="whitespace-nowrap px-2 py-3 text-center">
                       <button
                         type="button"
                         title="View Purchase"
@@ -2273,6 +2383,15 @@ export default function PurchaseDashboard() {
                           <Eye size={18} />
                         )}
                       </button>
+                      {purchase.status === "DRAFT" && (
+                        <button type="button" title="မူကြမ်း ပယ်ဖျက်ရန်"
+                          aria-label={purchase.purchaseNo + " မူကြမ်း ပယ်ဖျက်ရန်"}
+                          disabled={loading || !!cancelRow}
+                          onClick={() => { setCancelNotice(""); setCancelRow(purchase); }}
+                          className="ml-2 inline-grid size-11 place-items-center rounded-lg bg-red-500/10 text-red-600 hover:bg-red-500/20 disabled:opacity-40 dark:text-red-400">
+                          <Trash2 size={18} />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -2323,6 +2442,15 @@ export default function PurchaseDashboard() {
         </div>
       </section>
 
+      {cancelRow && <CancelDraftDialog row={cancelRow} close={cancelled => {
+        if (cancelled) {
+          setCancelNotice(cancelRow.purchaseNo + " ကို ပယ်ဖျက်ပြီးပါပြီ။");
+          setRows(prev => prev.map(row => row.id === cancelRow.id ? {...row, status:"CANCELLED"} : row));
+        }
+        setCancelRow(null);
+        setReload(value => value + 1);
+      }} />}
+
       {/* PURCHASE DETAIL DIALOG */}
 
       {selectedId !== null && (
@@ -2341,3 +2469,4 @@ export default function PurchaseDashboard() {
     </main>
   );
 }
+
