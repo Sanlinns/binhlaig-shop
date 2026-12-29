@@ -7,6 +7,7 @@ import { button, input, primary } from "./ui";
 type Product = { id: number; name: string; unit: string; stock: number; sku: string };
 type Props = {
   purchaseId: number; shopId: number; version: number; currency: string;
+  resolved: number[]; reviewNeeded: boolean; onResolved: (id:number)=>void;
   items: Record<string, unknown>[];
   onClose: () => void; onSaved: (message: string) => void;
 };
@@ -30,15 +31,18 @@ export default function OpeningCostDialog(props: Props) {
   const [retry,setRetry] = useState<Body | null>(null);
   const [error,setError] = useState("");
   const ids = Array.from(new Set(props.items.map(row => Number(row.productId)).filter(id => Number.isSafeInteger(id) && id > 0)));
-  const id = Number(selected || (ids.length === 1 ? ids[0] : 0));
+  const candidates = ids.filter(key=>!props.resolved.includes(key) &&
+    catalog?.some(p=>p.id===key && Number.isFinite(p.stock) && p.stock>0));
+  const id = Number(selected || (candidates.length === 1 ? candidates[0] : ids.length === 1 ? ids[0] : 0));
   const product = catalog?.find(p => p.id === id);
   const lines = props.items.filter(row => Number(row.productId) === id);
   const unit = product?.unit;
-  const sameUnit = !!unit && lines.every(row => row.stockUnit === unit);
+  const normalize = (s:unknown)=>String(s??"").normalize("NFC").trim().toLowerCase();
+  const sameUnit = !!unit && lines.every(row => normalize(row.stockUnit) === normalize(unit));
   const incoming = lines.reduce((sum,row) => sum + Number(row.stockQuantity),0);
   const stock = product?.stock ?? 0;
-  const canEdit = sameUnit && Number.isFinite(stock) && stock > 0 && incoming > 0 && Number.isFinite(incoming);
-  const suggestion = lines.length === 1 && lines[0].purchaseUnit === unit
+  const canEdit = !props.resolved.includes(id) && sameUnit && Number.isFinite(stock) && stock > 0 && incoming > 0 && Number.isFinite(incoming);
+  const suggestion = lines.length === 1 && normalize(lines[0].purchaseUnit) === normalize(unit)
     ? readCost(String(lines[0].unitCost)) : null;
   const cost = readCost(value);
   const frozen = busy || !!retry;
@@ -48,12 +52,18 @@ export default function OpeningCostDialog(props: Props) {
     const dialog = ref.current!;
     dialog.showModal();
     let live = true;
-    api<Product[]>("products").then(rows => {
-      if (!Array.isArray(rows)) throw Error();
-      if (live) setCatalog(rows);
-    }).catch(() => { if (live) setError("လက်ကျန်စာရင်း မရပါ။ ပိတ်ပြီး ပြန်ဖွင့်ပါ။"); });
-    return () => { live = false; dialog.close(); };
-  }, []);
+    const controller = new AbortController();
+    fetch("/api/purchases/opening-stock?id="+props.purchaseId, {
+      cache:"no-store", credentials:"same-origin",signal:controller.signal,
+    }).then(async res=>{
+      const data = await res.json();
+      if (!res.ok) throw Error("HTTP "+res.status+" · "+(data.code || "STOCK_LOAD_FAILED"));
+      if (Number(data.shopId)!==props.shopId || Number(data.version)!==props.version ||
+          !Array.isArray(data.products)) throw Error("DRAFT_CHANGED");
+      if (live) setCatalog(data.products);
+    }).catch(e=>{ if(live) setError("လက်ကျန်စာရင်း မရပါ။ ပိတ်ပြီး ပြန်ဖွင့်ပါ။ "+(e instanceof Error ? e.message : "")); });
+    return () => { live=false; controller.abort(); dialog.close(); };
+  }, [props.purchaseId,props.shopId,props.version]);
 
   useEffect(() => {
     if (!frozen) return;
@@ -87,6 +97,7 @@ export default function OpeningCostDialog(props: Props) {
       if (Number(result.productId)!==id || Number(result.stockQuantity)!==stock ||
           Number(result.averageInventoryCost)!==cost) throw Error("Unexpected response");
       setRetry(null);
+      props.onResolved(id);
       props.onSaved(product.name + " အရင်းစျေး သိမ်းပြီးပါပြီ။ ဝယ်ယူမှုကို သီးခြား ပြန်အတည်ပြုပါ။");
     } catch (e) {
       if (submitted && (!(e instanceof PurchaseError) || e.uncertain || !e.status || e.status>=500 || [408,429].includes(e.status))) {
@@ -95,6 +106,7 @@ export default function OpeningCostDialog(props: Props) {
       } else {
         const code = e instanceof PurchaseError ? e.code : "";
         setRetry(null); setVerified(false);
+        if (code==="INVENTORY_COST_ALREADY_KNOWN") props.onResolved(id);
         setError(code==="INVENTORY_COST_ALREADY_KNOWN" ? "ဒီပစ္စည်းအတွက် အရင်းစျေးရှိပြီးသားပါ။ ထပ်မရေးပါ။" :
           code==="PURCHASE_VERSION_CONFLICT" ? "လက်ကျန်ပြောင်းသွားပါပြီ။ ပိတ်ပြီး ပြန်ဖွင့်စစ်ပါ။" :
           e instanceof Error ? e.message : "ပြန်စစ်ပေးပါ။");
@@ -106,16 +118,22 @@ export default function OpeningCostDialog(props: Props) {
     aria-labelledby="opening-title" className="fixed inset-0 m-auto max-h-[90dvh] w-[min(94vw,32rem)] overflow-y-auto rounded-3xl bg-white p-5 text-sm leading-7 text-slate-900 shadow-2xl backdrop:bg-slate-950/55 dark:bg-slate-900 dark:text-white">
     <h2 id="opening-title" className="mb-3 text-lg font-bold">မူလလက်ကျန် အရင်းစျေး သတ်မှတ်ရန်</h2>
     <p className="mb-3 opacity-80">အရင်းစျေး မရှိသေးသော ပစ္စည်းအတွက်သာ ဖြည့်ပါ။ သိမ်းပြီးလျှင် ဤနေရာမှ ပြန်ပြင်၍ မရပါ။</p>
-    <label>ဝယ်ယူစာရင်းပါ ပစ္စည်း
-      <select className={input} value={id || ""} disabled={frozen || !catalog} onChange={e=>{
-        setSelected(e.target.value);setValue("");setVerified(false);setError("");
-      }}>
-        <option value="">ပစ္စည်းရွေးရန်</option>
-        {ids.map(key=><option key={key} value={key}>{String(props.items.find(r=>Number(r.productId)===key)?.productNameSnapshot || "ပစ္စည်း")} · #{key}</option>)}
-      </select>
-    </label>
+    {props.reviewNeeded && <p role="alert" className="mb-3 rounded-xl bg-amber-400/15 p-3">ဝယ်ယူမှုကို အတည်မပြုရသေးပါ။ ပစ္စည်းတစ်မျိုး သို့မဟုတ် တစ်မျိုးထက်ပို၍ မူလအရင်းစျေး လိုနေပါသည်။</p>}
+    {catalog && <div className="mb-3 space-y-2">
+      {ids.map(key=>{
+        const row=catalog.find(p=>p.id===key);
+        return <button key={key} type="button" disabled={frozen}
+          className={"flex w-full flex-wrap justify-between gap-1 rounded-xl border p-3 text-left "+(key===id?"border-indigo-500 bg-indigo-500/10":"")}
+          onClick={()=>{setSelected(String(key));setValue("");setVerified(false);setError("");}}>
+          <b>{row?.name || String(props.items.find(r=>Number(r.productId)===key)?.productNameSnapshot || "ပစ္စည်း")} · #{key}</b>
+          <span>{props.resolved.includes(key)?"အရင်းစျေးရှိပြီး":row && Number.isFinite(row.stock)?fmt(row.stock)+" "+row.unit:"လက်ကျန်မရပါ"}</span>
+        </button>;
+      })}
+      {ids.length===0 && <p>ဝယ်ယူစာရင်းတွင် Product ID မတွေ့ပါ။</p>}
+    </div>}
     {!catalog && !error && <p>လက်ကျန်စစ်နေသည်…</p>}
-    {!!id && catalog && !canEdit && <p className="mt-3 text-amber-600">{product && stock===0 ? "လက်ကျန် သုညဖြစ်၍ မူလအရင်းစျေး မလိုပါ။" : "လက်ရှိပစ္စည်း သို့မဟုတ် ယူနစ်ကို အတည်မပြုနိုင်ပါ။ စာရင်းပြန်စစ်ပါ။"}</p>}
+    {!!id && catalog && !props.resolved.includes(id) && !canEdit && <p className="mt-3 text-amber-600">{product && product.stock===0 ? "လက်ကျန် သုညဖြစ်၍ မူလအရင်းစျေး မလိုပါ။" : "လက်ရှိပစ္စည်း သို့မဟုတ် ယူနစ်ကို အတည်မပြုနိုင်ပါ။ စာရင်းပြန်စစ်ပါ။"}</p>}
+    {props.resolved.includes(id) && <p>ဤပစ္စည်း၏ အရင်းစျေးရှိပြီးသားပါ။ အခြားပစ္စည်းကို စစ်ပါ။ ထပ်မံအတည်ပြုမရပါက Product ID နှင့်အတူ စာရင်းပြန်စစ်ပါ။</p>}
     {canEdit && product && <div className="mt-4 space-y-4">
       <div className="rounded-2xl bg-indigo-500/10 p-4">
         <strong>{product.name} · {product.sku}</strong>
@@ -145,3 +163,4 @@ export default function OpeningCostDialog(props: Props) {
     </div>
   </dialog>;
 }
+

@@ -166,6 +166,8 @@ function PurchaseDetail({ purchaseId }: Props) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [reload, setReload] = useState(0);
+  const [reviewNeeded,setReviewNeeded] = useState(false);
+  const [resolved,setResolved] = useState<number[]>([]);
   const [opening,setOpening] = useState(false);
   const [action, setAction] = useState<Action | null>(null);
   const [busy, setBusy] = useState(false);
@@ -306,7 +308,10 @@ function PurchaseDetail({ purchaseId }: Props) {
         if (pending.action === "confirm" && ((err instanceof PurchaseError && err.code === "INVENTORY_COST_UNKNOWN") ||
             message(err).includes("Initialize reviewed opening inventory cost"))) {
           setAction(null);
-          setError("မူလလက်ကျန် အရင်းစျေး မသတ်မှတ်ရသေးပါ။ အောက်တွင် ပစ္စည်းရွေးပြီး စစ်ဆေးပါ။");
+          setReviewNeeded(true);
+          setOpening(true);
+          setError("");
+          return;
         } else setError(message(err));
         setLoading(true);
         setReload(v => v + 1);
@@ -343,14 +348,16 @@ function PurchaseDetail({ purchaseId }: Props) {
       <ErrorBox message={error} />
       {detail?.status === "DRAFT" && detail.items.length > 0 && <>
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-indigo-400/25 bg-indigo-500/5 p-3 text-sm">
-          <p className="leading-7">လက်ကျန်ရှိပြီး အရင်းစျေး မသတ်မှတ်ရသေးသော ပစ္စည်းအတွက်သာ</p>
+          <p className="leading-7">{reviewNeeded ? "ဝယ်ယူမှု မအောင်မြင်သေးပါ။ မူလအရင်းစျေး စစ်ဆေးပြီး ပြန်အတည်ပြုပါ။" : "လက်ကျန်ရှိပြီး အရင်းစျေး မသတ်မှတ်ရသေးသော ပစ္စည်းအတွက်သာ"}</p>
           <button type="button" className={button} disabled={!ready || !!action}
             onClick={()=>setOpening(true)}>မူလအရင်းစျေး သတ်မှတ်ရန်</button>
         </div>
         {opening && <OpeningCostDialog purchaseId={purchaseId} shopId={detail.shopId}
+          resolved={resolved} reviewNeeded={reviewNeeded}
+          onResolved={id=>setResolved(prev=>prev.includes(id)?prev:[...prev,id])}
           version={detail.version} items={detail.items} currency={c}
           onClose={()=>{setOpening(false);refresh();}}
-          onSaved={(msg: SetStateAction<string>)=>{setOpening(false);setError("");setNotice(msg);refresh();}}/>}
+          onSaved={(msg: SetStateAction<string>)=>{setOpening(false);setReviewNeeded(false);setError("");setNotice(msg);refresh();}}/>}
       </>}
       {notice && <div role="status" className="flex items-start gap-2 rounded-xl bg-emerald-500/10 p-3 text-sm text-emerald-700 dark:text-emerald-300"><CheckCircle2 size={19} className="shrink-0" />{notice}</div>}
       {uncertain && pendingRef.current && (
@@ -447,4 +454,5 @@ function PurchaseDetail({ purchaseId }: Props) {
     </main>
   );
 }
+
 
