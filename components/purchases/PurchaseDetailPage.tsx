@@ -2,22 +2,23 @@
 
 import { SetStateAction, useEffect, useRef, useState, type FormEvent } from "react";
 import OpeningCostDialog from "./OpeningCostDialog";
+import DeleteDraftDialog from "./DeleteDraftDialog";
 import Link from "next/link";
 import {
   AlertTriangle, ArrowLeft, CheckCircle2, CreditCard, Loader2,
-  Package, RefreshCw, Truck, XCircle,
+  Package, RefreshCw, Truck, Trash2,
 } from "lucide-react";
 import { api, PurchaseError } from "@/lib/purchases/client";
 import { money, readMoney } from "@/lib/purchases/calculations";
 import type {
   PurchaseStatus, PaymentStatus, PaymentMethod,
-  ConfirmPurchaseRequest, PurchasePaymentRequest, CancelPurchaseRequest,
+  ConfirmPurchaseRequest, PurchasePaymentRequest,
 } from "@/lib/purchases/types";
 import { Heading, ErrorBox, panel, input, button, primary } from "./ui";
 
 type Props = { purchaseId: number };
 type Row = Record<string, unknown>;
-type Action = "confirm" | "payments" | "cancel";
+type Action = "confirm" | "payments";
 type Detail = {
   id: number;
   shopId: number;
@@ -42,7 +43,6 @@ type Pending = Readonly<{
 } & (
   | { action: "confirm"; payload: Readonly<ConfirmPurchaseRequest> }
   | { action: "payments"; payload: Readonly<PurchasePaymentRequest> }
-  | { action: "cancel"; payload: Readonly<CancelPurchaseRequest> }
 )>;
 
 const purchaseStatuses: PurchaseStatus[] = ["DRAFT", "CONFIRMED", "CANCELLED", "PARTIALLY_RETURNED", "RETURNED"];
@@ -57,7 +57,7 @@ const methodLabels: Record<PaymentMethod, string> = {
   CASH: "ငွေသား", MOBILE_PAY: "မိုဘိုင်းငွေပေးချေမှု", BANK_TRANSFER: "ဘဏ်ငွေလွှဲ",
 };
 const actionLabels: Record<Action, string> = {
-  confirm: "ဝယ်ယူမှု အတည်ပြုရန်", payments: "ပေးသွင်းသူအား ငွေပေးချေရန်", cancel: "ဝယ်ယူစာရင်း ပယ်ဖျက်ရန်",
+  confirm: "ဝယ်ယူမှု အတည်ပြုရန်", payments: "ပေးသွင်းသူအား ငွေပေးချေရန်",
 };
 const danger = `${button} !bg-red-500/10 !text-red-600 dark:!text-red-300 hover:!bg-red-500/20`;
 
@@ -134,7 +134,6 @@ function canPay(detail: Detail) {
 function validateMutationResult(result: Detail, pending: Pending) {
   if (!sameScope(result, pending) || result.version <= pending.version) throw new Error("လုပ်ဆောင်ချက်ရလဒ်ကို အတည်မပြုနိုင်ပါ။");
   if (pending.action === "confirm" && result.status !== "CONFIRMED") throw new Error("အတည်ပြုမှုရလဒ် မမှန်ပါ။");
-  if (pending.action === "cancel" && result.status !== "CANCELLED") throw new Error("ပယ်ဖျက်မှုရလဒ် မမှန်ပါ။");
   const payment = pending.action === "payments" ? pending.payload : pending.action === "confirm" ? pending.payload.initialPayment : null;
   if (payment && !result.payments.some(row => row.requestId === pending.payload.requestId &&
       row.paymentMethod === payment.paymentMethod && amount(row.amount) === payment.amount)) {
@@ -179,12 +178,12 @@ function PurchaseDetail({ purchaseId }: Props) {
   const [paymentAmount, setPaymentAmount] = useState("");
   const [reference, setReference] = useState("");
   const [note, setNote] = useState("");
-  const [reason, setReason] = useState("");
   const pendingRef = useRef<Pending | null>(null);
   const savingRef = useRef(false);
   const aliveRef = useRef(true);
 
-  const locked = busy || uncertain || opening;
+  const [deleting,setDeleting] = useState(false);
+  const locked = busy || uncertain || opening || deleting;
   const ready = !!detail && !loading && !loadError && !locked;
 
   useEffect(() => {
@@ -230,7 +229,6 @@ function PurchaseDetail({ purchaseId }: Props) {
     setPaymentAmount("");
     setReference("");
     setNote("");
-    setReason("");
     setError("");
     setNotice("");
   }
@@ -244,10 +242,6 @@ function PurchaseDetail({ purchaseId }: Props) {
     if (!globalThis.crypto?.randomUUID) throw new Error("လုံခြုံသော ချိတ်ဆက်မှု (HTTPS / localhost) လိုအပ်ပါသည်။");
     const requestId = crypto.randomUUID();
     const scope = { purchaseId, shopId: detail.shopId, purchaseNo: detail.purchaseNo, version: detail.version };
-    if (action === "cancel") {
-      if (detail.status !== "DRAFT" || !reason.trim() || reason.trim().length > 500) throw new Error("မူကြမ်းဝယ်ယူစာရင်းနှင့် ပယ်ဖျက်ရသည့် အကြောင်းရင်း လိုအပ်ပါသည်။");
-      return Object.freeze({ ...scope, action, payload: Object.freeze({ requestId, version: detail.version, reason: reason.trim() }) });
-    }
     if (action === "confirm" && detail.status !== "DRAFT") throw new Error("မူကြမ်းဝယ်ယူစာရင်းကိုသာ အတည်ပြုနိုင်ပါသည်။");
     if (action === "confirm" && detail.items.length === 0) throw new Error("ဝယ်ယူထားသော ပစ္စည်းစာရင်း မရှိပါ။");
     if (action === "payments" && !canPay(detail)) throw new Error("ပေးချေရန် လက်ကျန်ငွေ မရှိပါ။");
@@ -344,6 +338,11 @@ function PurchaseDetail({ purchaseId }: Props) {
         {locked ? <span className={`${button} opacity-50`} aria-disabled="true"><ArrowLeft size={17} /> ဝယ်ယူစာရင်း</span> : <Link href="/dashboard/purchases" className={button}><ArrowLeft size={17} /> ဝယ်ယူစာရင်း</Link>}
         <button type="button" className={button} disabled={locked || loading} onClick={refresh}><RefreshCw size={16} className={loading ? "animate-spin" : ""} /> ပြန်ဖတ်ရန်</button>
       </Heading>
+      {detail && deleting && <DeleteDraftDialog row={detail} close={deleted=>{
+        if (deleted) { window.location.replace("/dashboard/purchases"); return; }
+        setDeleting(false);
+        refresh();
+      }}/>}
       <ErrorBox message={loadError} />
       <ErrorBox message={error} />
       {detail?.status === "DRAFT" && detail.items.length > 0 && <>
@@ -426,7 +425,7 @@ function PurchaseDetail({ purchaseId }: Props) {
               {amount(detail.raw.refundedAmount) !== null && <Info label="ပြန်ရပြီးငွေ" value={displayMoney(detail.raw.refundedAmount, c)} />}
               {amount(detail.raw.refundDueAmount) !== null && <Info label="ပြန်ရရန်ကျန်ငွေ" value={displayMoney(detail.raw.refundDueAmount, c)} />}
               <div className="grid gap-2 border-t border-neutral-200 pt-3 dark:border-white/10">
-                {detail.status === "DRAFT" && <><button type="button" className={primary} disabled={!ready || !!action || !detail.items.length} onClick={() => openAction("confirm")}><CheckCircle2 size={18} /> ဝယ်ယူမှု အတည်ပြုရန်</button><button type="button" className={danger} disabled={!ready || !!action} onClick={() => openAction("cancel")}><XCircle size={18} /> ဝယ်ယူစာရင်း ပယ်ဖျက်ရန်</button><p className="text-xs leading-relaxed text-neutral-500">အတည်ပြုပြီးမှ လက်ကျန်ပမာဏ တိုးပြီး ပျမ်းမျှအရင်းတန်ဖိုးကို ပြန်လည်တွက်ချက်မည်။</p></>}
+                {detail.status === "DRAFT" && <><button type="button" className={primary} disabled={!ready || !!action || !detail.items.length} onClick={() => openAction("confirm")}><CheckCircle2 size={18} /> ဝယ်ယူမှု အတည်ပြုရန်</button><button type="button" className={danger} disabled={!ready || !!action} onClick={() => setDeleting(true)}><Trash2 size={18} /> မူကြမ်း အပြီးဖျက်ရန်</button><p className="text-xs leading-relaxed text-neutral-500">အတည်ပြုပြီးမှ လက်ကျန်ပမာဏ တိုးပြီး ပျမ်းမျှအရင်းတန်ဖိုးကို ပြန်လည်တွက်ချက်မည်။</p></>}
                 {canPay(detail) && <button type="button" className={primary} disabled={!ready || !!action} onClick={() => openAction("payments")}><CreditCard size={18} /> ပေးသွင်းသူအား ငွေပေးချေရန်</button>}
                 {detail.status === "CONFIRMED" && <p className="rounded-lg bg-blue-500/5 p-2 text-xs text-neutral-500">ရောင်းဈေးမသတ်မှတ်ရသေးသော ပစ္စည်းများကို ကုန်ပစ္စည်းစီမံခန့်ခွဲမှု စာမျက်နှာတွင် စစ်ဆေးသတ်မှတ်ပါ။</p>}
               </div>
@@ -443,9 +442,8 @@ function PurchaseDetail({ purchaseId }: Props) {
                   <label className="block space-y-1"><span className="text-xs font-medium">ငွေပေးချေမှုမှတ်ချက် (မဖြည့်လည်းရ)</span><textarea className={`${input} min-h-20 resize-y text-base`} value={note} disabled={locked} onChange={e => setNote(e.target.value)} maxLength={2000} /></label>
                   <p className="text-xs text-neutral-500">ငွေပေးချေသည့်ရက်ကို ဆိုင်၏ လုပ်ငန်းရက်စွဲအတိုင်း ဆာဗာမှ သတ်မှတ်ပါမည်။</p>
                 </>}
-                {action === "cancel" && <><p className="text-sm text-red-600 dark:text-red-300">မူကြမ်းဝယ်ယူစာရင်းကို ပယ်ဖျက်မည်။ အတည်ပြုပြီးသော ဝယ်ယူစာရင်းကို ဤနည်းဖြင့် ပယ်ဖျက်၍ မရပါ။</p><label className="block space-y-1"><span className="text-xs font-medium">ပယ်ဖျက်ရသည့် အကြောင်းရင်း</span><textarea required className={`${input} min-h-24 resize-y text-base`} maxLength={500} disabled={locked} value={reason} onChange={e => setReason(e.target.value)} /></label></>}
                 {!actionAllowed && <p role="alert" className="text-xs text-red-600 dark:text-red-300">ဝယ်ယူစာရင်း အခြေအနေ ပြောင်းလဲသွားပါသည်။ လုပ်ဆောင်ချက်ကို ပိတ်ပြီး ပြန်စစ်ပါ။</p>}
-                <div className="grid grid-cols-[1fr_1.5fr] gap-2"><button type="button" className={button} disabled={locked} onClick={closeAction}>ပိတ်မည်</button><button type="submit" className={action === "cancel" ? danger : primary} disabled={!ready || !actionAllowed}>{busy ? <Loader2 size={17} className="animate-spin" /> : <CheckCircle2 size={17} />} {action === "cancel" ? "ပယ်ဖျက်မည်" : "အတည်ပြုမည်"}</button></div>
+                <div className="grid grid-cols-[1fr_1.5fr] gap-2"><button type="button" className={button} disabled={locked} onClick={closeAction}>ပိတ်မည်</button><button type="submit" className={primary} disabled={!ready || !actionAllowed}>{busy ? <Loader2 size={17} className="animate-spin" /> : <CheckCircle2 size={17} />} {"အတည်ပြုမည်"}</button></div>
               </form>
             </section>}
           </aside>
