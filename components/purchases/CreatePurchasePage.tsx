@@ -56,14 +56,16 @@ import {
 } from "@/lib/purchases/calculations";
 
 import {
-  Heading,
-  Back,
   ErrorBox,
-  panel,
-  input,
-  button,
-  primary,
 } from "./ui";
+
+// Page-local Tailwind tokens: shared purchase UI on other routes is unchanged.
+const panel = "min-w-0 border border-[#a7bad8]/80 rounded-xl bg-white/20 p-4 sm:p-5 dark:border-[#40536f] dark:bg-[#0f1d30]/75";
+const input = "min-h-11 w-full min-w-0 rounded-lg border border-[#a7bad8] bg-[#edf3ff]/70 px-3 py-2 text-sm text-[#101e37] outline-none placeholder:text-[#566780] focus:border-[#0750ed] focus:ring-1 focus:ring-[#0750ed]/25 disabled:opacity-50 dark:border-[#40536f] dark:bg-[#142237] dark:text-[#f0f4fc] dark:placeholder:text-[#aabdd5] dark:focus:border-[#73b5ff] dark:[color-scheme:dark]";
+const button = "inline-flex min-h-11 touch-manipulation items-center justify-center gap-2 rounded-lg border border-[#a7bad8]/90 bg-white/25 px-3 text-sm font-medium text-[#101e37] hover:bg-[#c6dafb] disabled:cursor-not-allowed disabled:opacity-40 dark:border-[#40536f] dark:bg-[#142237] dark:text-[#e7effc] dark:hover:bg-[#203c61]";
+const primary = "inline-flex min-h-11 touch-manipulation items-center justify-center gap-2 rounded-lg bg-[#0750ed] px-4 text-sm font-semibold text-white shadow-sm hover:bg-[#003ac5] active:scale-[.98] disabled:cursor-not-allowed disabled:opacity-40 dark:bg-linear-to-b dark:from-[#2378ff] dark:to-[#0750e8] dark:shadow-[0_4px_16px_#0750ed35] dark:hover:from-[#3987ff]";
+
+const heading = "font-[Georgia,serif] text-[clamp(1.15rem,1.8vw,1.55rem)] font-semibold tracking-tight";
 
 /* ========================================
    TYPES
@@ -1361,25 +1363,21 @@ export default function CreatePurchasePage() {
   ====================================== */
 
   return (
-    <main
-      className="
-        mx-auto w-full min-w-0
-        space-y-3 p-2 sm:p-4
-      "
-    >
+    <div className="mx-auto w-full min-w-0 max-w-[1760px] space-y-5 text-[#101e37] dark:text-[#f0f4fc] [&_button]:touch-manipulation [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-blue-500 [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-blue-500">
 
       {/* =================================
           HEADER
       ================================= */}
 
-      <Heading
-        title="New Purchase"
-        description="Binhlaig Shop · ဝယ်ယူစာရင်းအသစ်"
-      >
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#a7bad8] pb-5 dark:border-[#40536f]">
+        <div>
+          <p className="mb-1 flex items-center gap-2 text-xs font-medium text-[#455775] dark:text-[#aabdd5]">Purchases <ChevronRight size={13}/> New purchase</p>
+          <h1 className="font-[Georgia,serif] text-[clamp(2rem,3.2vw,2.9rem)] font-semibold leading-tight tracking-tight">New Purchase</h1>
+        </div>
         {!busy && !uncertain && (
-          <Back />
+          <a href="/dashboard/purchases" className={button}><ChevronLeft size={17}/> Purchase history</a>
         )}
-      </Heading>
+      </header>
 
       <ErrorBox message={loadError} />
 
@@ -1419,7 +1417,7 @@ export default function CreatePurchasePage() {
           PURCHASE INFORMATION
       ================================= */}
 
-      <section className={panel}>
+      <section className="border-b border-[#a7bad8] pb-5 dark:border-[#40536f]">
 
         <div
           className="
@@ -1427,27 +1425,25 @@ export default function CreatePurchasePage() {
             items-center justify-between gap-2
           "
         >
-          <h2 className="text-sm font-semibold">
+          <h2 className={heading}>
             Purchase Information
           </h2>
 
           <span
             className="
-              rounded-md bg-amber-500/10
-              px-2 py-1 text-[10px]
-              font-semibold text-amber-600
-              dark:text-amber-400
+              rounded-md bg-[#f5e4bd]
+              px-2.5 py-1 text-[11px]
+              font-semibold tracking-wide text-[#835011]
+              dark:bg-[#5c482d] dark:text-[#ffe9ba]
             "
           >
-            DRAFT
+            {savedId !== null ? "DRAFT SAVED" : "DRAFT"}
           </span>
         </div>
 
         <div
           className="
-            grid grid-cols-1 gap-3
-            sm:grid-cols-2
-            xl:grid-cols-3
+            grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)]
           "
         >
 
@@ -1463,7 +1459,7 @@ export default function CreatePurchasePage() {
                 value={supplierId}
                 disabled={locked || loading || supplierDialogOpen}
                 onChange={(event) => setSupplierId(event.target.value)}
-                className={`${input} min-w-0 flex-1 dark:bg-neutral-900`}
+                className={`${input} min-w-0 flex-1`}
               >
                 <option value="">Supplier မသတ်မှတ်ပါ</option>
                 {suppliers.map((supplier) => (
@@ -1536,8 +1532,8 @@ export default function CreatePurchasePage() {
             className="
               mt-3 inline-flex items-center
               gap-2 text-xs font-medium
-              text-blue-600
-              dark:text-blue-400
+              text-[#0750ed]
+              dark:text-[#73b5ff]
             "
           >
             <Truck size={15} />
@@ -1553,48 +1549,49 @@ export default function CreatePurchasePage() {
 
       <div
         className="
-          grid min-w-0 items-start gap-3
-          lg:grid-cols-[minmax(0,1fr)_380px]
-          2xl:grid-cols-[minmax(0,1fr)_450px]
+          grid min-w-0 items-start gap-5
+          lg:grid-cols-[minmax(0,1.5fr)_minmax(340px,1fr)]
+          xl:grid-cols-[minmax(0,1.7fr)_minmax(390px,1fr)]
+          2xl:grid-cols-[minmax(0,1.8fr)_minmax(460px,1fr)]
         "
       >
 
         {/* MASTER-FIRST PURCHASE CATALOG */}
-        <section className={`${panel} min-w-0 space-y-3`}>
+        <section className="min-w-0 space-y-4 lg:pr-5 lg:border-r lg:border-[#a7bad8] dark:lg:border-[#40536f]">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div><h2 className="text-sm font-semibold">Product Master</h2>
-              <p className="mt-1 text-xs text-neutral-500">Master မှ ရွေးချယ်ပြီး ဝယ်ယူစာရင်းသွင်းပါ။</p></div>
+            <div><h2 className={heading}>Product Master</h2>
+              <p className="mt-1 text-xs text-[#455775] dark:text-[#b6c7df]">Master မှ ရွေးချယ်ပြီး ဝယ်ယူစာရင်းသွင်းပါ။</p></div>
             <button type="button" disabled={masterBusy} className={button} onClick={() => {setSelectedMaster(null); setReload(v => v + 1);}}><RefreshCw size={16}/> Refresh</button>
           </div>
-          <div className="relative"><Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400"/>
+          <div className="relative"><Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#667b98] dark:text-[#9cafc8]"/>
             <input aria-label="Search Product Master" value={query} maxLength={255} disabled={locked || resolving} placeholder="Product Master / Name" className={`${input} pl-10`} onChange={e => {setQuery(e.target.value); setPage(1); setSelectedMaster(null);}}/>
           </div>
-          <nav className="flex flex-wrap gap-3 text-xs font-medium text-blue-600 dark:text-blue-400">
+          <nav className="flex flex-wrap gap-3 text-xs font-medium text-[#0750ed] dark:text-[#73b5ff]">
             <Link href="/dashboard/products/masters" target="_blank" rel="noopener noreferrer">Manage Masters ↗</Link>
             <Link href="/dashboard/products/categories" target="_blank" rel="noopener noreferrer">Categories ↗</Link>
           </nav>
           <ErrorBox message={masterError}/>
           {!loading && !masterLinksReady && <ErrorBox message="Product Catalog တွင် productMasterId မပါသေးပါ။ lib/pos/server.ts ကို update လုပ်ပြီးမှ ဆက်လုပ်ပါ။"/>}
-          {loading || masterLoading || resolving ? <div role="status" className="flex items-center justify-center gap-2 py-12 text-sm text-neutral-500"><Loader2 size={20} className="animate-spin"/> Loading master data...</div> : (
-            <div className="grid min-w-0 grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+          {loading || masterLoading || resolving ? <div role="status" className="flex items-center justify-center gap-2 py-12 text-sm text-[#455775] dark:text-[#b6c7df]"><Loader2 size={20} className="animate-spin"/> Loading master data...</div> : (
+            <div className="grid min-w-0 grid-cols-1 gap-2.5 sm:grid-cols-2 2xl:grid-cols-3">
               {masters.map(master => {
                 const matches = masterMatches(master, products);
-                return <button key={master.id} type="button" disabled={masterBusy || !masterLinksReady} onClick={() => void selectMaster(master)} className={`flex min-w-0 items-center gap-2 rounded-xl p-3 text-left ring-1 transition-colors disabled:opacity-40 ${selectedMaster?.id === master.id ? "bg-blue-500/10 ring-blue-500" : "ring-neutral-200 hover:bg-blue-500/5 dark:ring-white/10"}`}>
-                  <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-blue-500/10"><Package size={22} className="text-blue-600 dark:text-blue-400"/></div>
-                  <div className="min-w-0 flex-1"><p className="break-words text-sm font-semibold">{master.productName}</p><p className="mt-1 text-xs text-neutral-500">{master.unit} · {master.categoryName}</p><p className="mt-1 text-[10px] text-blue-600 dark:text-blue-400">{matches.length === 0 ? "New purchase item" : matches.length === 1 ? "Existing Product" : `${matches.length} variants`}</p></div><Plus size={16} className="shrink-0 text-blue-600"/>
+                return <button key={master.id} type="button" disabled={masterBusy || !masterLinksReady} onClick={() => void selectMaster(master)} className={`group flex min-h-[94px] min-w-0 items-center gap-3 rounded-lg border p-3 text-left transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${selectedMaster?.id === master.id ? "border-[#0750ed] bg-[#c6dafb] dark:border-[#73b5ff] dark:bg-[#203c61]" : "border-[#a7bad8]/90 bg-[#edf3ff]/40 hover:border-[#6b98db] hover:bg-[#d7e5fb] dark:border-[#40536f] dark:bg-[#122136]/75 dark:hover:border-[#73b5ff]/70 dark:hover:bg-[#1a2c46]"}`}>
+                  <div className="grid size-11 shrink-0 place-items-center rounded-lg border border-[#a7bad8]/60 bg-[#c6dafb]/70 dark:border-[#40536f] dark:bg-[#203c61]"><Package size={22} className="text-[#0750ed] dark:text-[#73b5ff]"/></div>
+                  <div className="min-w-0 flex-1"><p className="break-words text-sm font-semibold">{master.productName}</p><p className="mt-1 text-xs text-[#455775] dark:text-[#b6c7df]">{master.unit} · {master.categoryName}</p><p className="mt-1 text-[10px] text-[#0750ed] dark:text-[#73b5ff]">{matches.length === 0 ? "New purchase item" : matches.length === 1 ? "Existing Product" : `${matches.length} variants`}</p></div><Plus size={16} className="shrink-0 text-[#0750ed]"/>
                 </button>;
               })}
             </div>
           )}
-          {!loading && !masterLoading && !masterError && !masters.length && <p className="py-8 text-center text-sm text-neutral-500">Product Master မတွေ့ပါ။</p>}
+          {!loading && !masterLoading && !masterError && !masters.length && <p className="py-8 text-center text-sm text-[#455775] dark:text-[#b6c7df]">Product Master မတွေ့ပါ။</p>}
           <div className="flex items-center justify-between gap-2">
             <button type="button" className={button} disabled={masterBusy || page <= 1} onClick={() => {setSelectedMaster(null); setPage(v => v - 1);}}><ChevronLeft size={18}/></button>
             <span className="text-xs tabular-nums">Page {masterPages ? page : 0} / {masterPages}</span>
             <button type="button" className={button} disabled={masterBusy || page >= masterPages} onClick={() => {setSelectedMaster(null); setPage(v => v + 1);}}><ChevronRight size={18}/></button>
           </div>
-          {selectedMaster && <section className="space-y-3 rounded-xl bg-blue-500/5 p-3 ring-1 ring-blue-500/20">
-            <div className="flex justify-between gap-2"><div><h3 className="text-sm font-semibold">{selectedMaster.productName}</h3><p className="text-xs text-neutral-500">{selectedMaster.unit} · {selectedMaster.categoryName}</p></div><button type="button" aria-label="Clear master" disabled={masterBusy} className={button} onClick={() => setSelectedMaster(null)}><X size={16}/></button></div>
-            {selectedMatches.length > 0 ? <div className="space-y-2"><p className="text-xs text-neutral-500">Master အောက်ရှိ Product ကို ရွေးပါ။ မကိုက်ညီသော ယူနစ် / Category ကို Product Management တွင် စစ်ဆေးပါ။</p>{selectedMatches.map(product => <button key={product.id} type="button" disabled={masterBusy || !compatibleMasterProduct(selectedMaster, product)} className={`${button} w-full justify-start text-left`} onClick={() => {setSelectedMaster(null); openProduct(product);}}><ProductImage product={product}/><span className="min-w-0 flex-1 break-words">{product.name}<span className="block text-xs font-normal text-neutral-500">{product.sku} · {product.unit} · Stock {product.stock}</span></span><Plus size={16}/></button>)}</div> : <button type="button" className={`${primary} w-full`} disabled={masterBusy} onClick={() => { const master = selectedMaster; setSelectedMaster(null); openProduct(pendingProduct(master)); }}><Plus size={17}/> ဝယ်ယူစာရင်းထည့်မည်</button>}
+          {selectedMaster && <section className="space-y-3 rounded-lg border border-[#6b98db] bg-[#dbe9ff] p-4 dark:border-[#466f9f] dark:bg-[#13283f]">
+            <div className="flex justify-between gap-2"><div><h3 className="text-sm font-semibold">{selectedMaster.productName}</h3><p className="text-xs text-[#455775] dark:text-[#b6c7df]">{selectedMaster.unit} · {selectedMaster.categoryName}</p></div><button type="button" aria-label="Clear master" disabled={masterBusy} className={button} onClick={() => setSelectedMaster(null)}><X size={16}/></button></div>
+            {selectedMatches.length > 0 ? <div className="space-y-2"><p className="text-xs text-[#455775] dark:text-[#b6c7df]">Master အောက်ရှိ Product ကို ရွေးပါ။ မကိုက်ညီသော ယူနစ် / Category ကို Product Management တွင် စစ်ဆေးပါ။</p>{selectedMatches.map(product => <button key={product.id} type="button" disabled={masterBusy || !compatibleMasterProduct(selectedMaster, product)} className={`${button} w-full justify-start text-left`} onClick={() => {setSelectedMaster(null); openProduct(product);}}><ProductImage product={product}/><span className="min-w-0 flex-1 break-words">{product.name}<span className="block text-xs font-normal text-[#455775] dark:text-[#b6c7df]">{product.sku} · {product.unit} · Stock {product.stock}</span></span><Plus size={16}/></button>)}</div> : <button type="button" className={`${primary} w-full`} disabled={masterBusy} onClick={() => { const master = selectedMaster; setSelectedMaster(null); openProduct(pendingProduct(master)); }}><Plus size={17}/> ဝယ်ယူစာရင်းထည့်မည်</button>}
           </section>}
         </section>
 
@@ -1605,7 +1602,7 @@ export default function CreatePurchasePage() {
         <aside
           className={`
             ${panel}
-            min-w-0 space-y-3
+            min-w-0 space-y-4
           `}
         >
 
@@ -1618,10 +1615,10 @@ export default function CreatePurchasePage() {
             <div className="flex items-center gap-2">
               <ShoppingBag
                 size={20}
-                className="text-blue-600"
+                className="text-[#0750ed]"
               />
 
-              <h2 className="text-sm font-semibold">
+              <h2 className={heading}>
                 Purchase Cart
               </h2>
 
@@ -1629,8 +1626,8 @@ export default function CreatePurchasePage() {
                 className="
                   rounded-md bg-blue-500/10
                   px-2 py-1 text-xs
-                  text-blue-600
-                  dark:text-blue-400
+                  text-[#0750ed]
+                  dark:text-[#73b5ff]
                 "
               >
                 {items.length}
@@ -1660,7 +1657,7 @@ export default function CreatePurchasePage() {
 
           <div
             className="
-              max-h-[400px] space-y-2
+              max-h-[380px] space-y-2.5
               overflow-y-auto
               overscroll-contain p-1
             "
@@ -1673,11 +1670,9 @@ export default function CreatePurchasePage() {
                 <div
                   key={item.lineId}
                   className="
-                    space-y-2 rounded-xl
-                    bg-neutral-50 p-3
-                    ring-1 ring-black/5
-                    dark:bg-white/5
-                    dark:ring-white/5
+                    space-y-2 rounded-lg border
+                    border-[#a7bad8]/75 bg-[#edf3ff]/45 p-3
+                    dark:border-[#40536f]/80 dark:bg-[#142237]
                   "
                 >
                   <div className="flex items-center gap-2">
@@ -1699,7 +1694,7 @@ export default function CreatePurchasePage() {
                       <p
                         className="
                           mt-1 text-xs
-                          text-neutral-500
+                          text-[#455775] dark:text-[#b6c7df]
                         "
                       >
                         {result?.quantity ?? "—"}{" "}
@@ -1709,8 +1704,8 @@ export default function CreatePurchasePage() {
                       <p
                         className="
                           mt-1 text-[10px]
-                          text-blue-600
-                          dark:text-blue-400
+                          text-[#0750ed]
+                          dark:text-[#73b5ff]
                         "
                       >
                         {item.priceMode === "total"
@@ -1729,7 +1724,7 @@ export default function CreatePurchasePage() {
                       className="
                         rounded-lg
                         bg-blue-500/10 p-2
-                        text-blue-600
+                        text-[#0750ed]
                         disabled:opacity-40
                       "
                     >
@@ -1761,7 +1756,7 @@ export default function CreatePurchasePage() {
                       text-xs
                     "
                   >
-                    <span className="text-neutral-500">
+                    <span className="text-[#455775] dark:text-[#b6c7df]">
                       တစ်ယူနစ် ဝယ်ဈေး
                     </span>
 
@@ -1776,11 +1771,11 @@ export default function CreatePurchasePage() {
                     className="
                       flex items-center
                       justify-between gap-2
-                      border-t border-neutral-200
-                      pt-2 dark:border-white/10
+                      border-t border-[#a7bad8]
+                      pt-2 dark:border-[#40536f]
                     "
                   >
-                    <span className="text-xs text-neutral-500">
+                    <span className="text-xs text-[#455775] dark:text-[#b6c7df]">
                       စုစုပေါင်း
                     </span>
 
@@ -1788,8 +1783,8 @@ export default function CreatePurchasePage() {
                       className="
                         text-sm font-bold
                         tabular-nums
-                        text-blue-600
-                        dark:text-blue-400
+                        text-[#0750ed]
+                        dark:text-[#73b5ff]
                       "
                     >
                       {result
@@ -1805,8 +1800,8 @@ export default function CreatePurchasePage() {
               <div
                 className="
                   flex flex-col items-center
-                  gap-3 py-10
-                  text-neutral-400
+                  gap-2 py-10
+                  text-[#455775] dark:text-[#aabdd5]
                 "
               >
                 <ShoppingBag
@@ -1832,24 +1827,24 @@ export default function CreatePurchasePage() {
           <div
             className="
               space-y-3 border-t
-              border-neutral-200 pt-3
-              dark:border-white/10
+              border-[#a7bad8] pt-3
+              dark:border-[#40536f]
             "
           >
 
             <div className="flex items-center gap-2">
               <Calculator
                 size={18}
-                className="text-blue-600"
+                className="text-[#0750ed]"
               />
 
-              <h2 className="text-sm font-semibold">
+              <h2 className={heading}>
                 Purchase Summary
               </h2>
             </div>
 
             <div className="flex justify-between gap-2">
-              <span className="text-xs text-neutral-500">
+              <span className="text-xs text-[#455775] dark:text-[#b6c7df]">
                 ကုန်ပစ္စည်းဝယ်ယူငွေ
               </span>
 
@@ -1861,7 +1856,7 @@ export default function CreatePurchasePage() {
             </div>
 
             <label className="block space-y-1">
-              <span className="text-xs text-neutral-500">
+              <span className="text-xs text-[#455775] dark:text-[#b6c7df]">
                 သယ်ယူစရိတ်
               </span>
 
@@ -1875,7 +1870,7 @@ export default function CreatePurchasePage() {
             <div className="grid grid-cols-2 gap-2">
 
               <label className="space-y-1">
-                <span className="text-xs text-neutral-500">
+                <span className="text-xs text-[#455775] dark:text-[#b6c7df]">
                   လျှော့ဈေး
                 </span>
 
@@ -1887,7 +1882,7 @@ export default function CreatePurchasePage() {
               </label>
 
               <label className="space-y-1">
-                <span className="text-xs text-neutral-500">
+                <span className="text-xs text-[#455775] dark:text-[#b6c7df]">
                   အခြားဝယ်ယူစရိတ်
                 </span>
 
@@ -1903,21 +1898,22 @@ export default function CreatePurchasePage() {
 
             <div
               className="
-                rounded-xl
-                bg-blue-500/10 p-4
+                rounded-xl border border-[#8caddf]
+                bg-[#d6e5ff]/85 p-4
+                dark:border-[#3f6092] dark:bg-[#142a47]
               "
             >
-              <p className="text-xs text-neutral-500">
+              <p className="text-xs text-[#455775] dark:text-[#b6c7df]">
                 စုစုပေါင်း ဝယ်ယူငွေ
               </p>
 
               <p
                 className="
                   mt-2 break-all
-                  text-2xl font-bold
+                  font-[Georgia,serif] text-[clamp(1.9rem,3vw,2.6rem)] font-semibold
                   tabular-nums
-                  text-blue-600
-                  dark:text-blue-400
+                  text-[#0649dc]
+                  dark:text-[#85bfff]
                 "
               >
                 {summary
@@ -1929,7 +1925,7 @@ export default function CreatePurchasePage() {
             {/* NOTE */}
 
             <label className="block space-y-1">
-              <span className="text-xs text-neutral-500">
+              <span className="text-xs text-[#455775] dark:text-[#b6c7df]">
                 မှတ်ချက်
               </span>
 
@@ -2008,7 +2004,7 @@ export default function CreatePurchasePage() {
               className="
                 text-center text-[10px]
                 leading-relaxed
-                text-neutral-500
+                text-[#455775] dark:text-[#b6c7df]
               "
             >
               Product အသစ်များကို Save နှိပ်မှ Opening Stock 0 ဖြင့် ဖန်တီးပါမည်။ Draft သိမ်းထားချိန်တွင် Stock မတိုးသေးပါ။
@@ -2025,7 +2021,7 @@ export default function CreatePurchasePage() {
       {selectedProduct && dialogItem && (
         <div
           className="
-            fixed inset-0 z-50
+            fixed inset-0 z-[70]
             flex items-center justify-center
             bg-black/55 p-3
             backdrop-blur-sm
@@ -2044,9 +2040,9 @@ export default function CreatePurchasePage() {
               flex w-full min-w-0 max-w-lg
               md:max-w-3xl lg:max-w-4xl
               max-h-[calc(100dvh-24px)] flex-col
-              overflow-hidden rounded-2xl
-              bg-white shadow-2xl
-              dark:bg-neutral-900
+              overflow-hidden rounded-xl border border-[#a7bad8]
+              bg-[#e5efff] shadow-[0_20px_60px_#0b183d50]
+              dark:border-[#40536f] dark:bg-[#0f1d30] dark:shadow-[0_20px_70px_#020713cc]
             "
           >
 
@@ -2056,8 +2052,8 @@ export default function CreatePurchasePage() {
               className="
                 flex shrink-0 items-center
                 justify-between gap-3
-                border-b border-neutral-200
-                p-3 md:px-5 dark:border-white/10
+                border-b border-[#a7bad8]
+                p-3 md:px-5 dark:border-[#40536f]
               "
             >
               <div className="flex items-center gap-3">
@@ -2069,7 +2065,7 @@ export default function CreatePurchasePage() {
                 <div>
                   <h2
                     id="purchase-dialog-title"
-                    className="font-semibold"
+                    className="font-[Georgia,serif] text-xl font-semibold"
                   >
                     {selectedProduct.name}
                   </h2>
@@ -2077,7 +2073,7 @@ export default function CreatePurchasePage() {
                   <p
                     className="
                       mt-1 text-xs
-                      text-neutral-500
+                      text-[#455775] dark:text-[#b6c7df]
                     "
                   >
                     {selectedProduct.pendingMaster ? "Product Master · New purchase item" : "Purchase Product"}
@@ -2113,11 +2109,11 @@ export default function CreatePurchasePage() {
                 className="
                   flex items-center
                   justify-between
-                  rounded-xl bg-neutral-100
-                  p-3 dark:bg-white/5
+                  rounded-xl bg-[#dce9fc]
+                  p-3 dark:bg-[#142237]
                 "
               >
-                <span className="text-xs text-neutral-500">
+                <span className="text-xs text-[#455775] dark:text-[#b6c7df]">
                   {selectedProduct.pendingMaster ? "Product မဖန်တီးရသေးပါ" : "လက်ရှိကုန်ပစ္စည်း လက်ကျန်"}
                 </span>
 
@@ -2143,7 +2139,7 @@ export default function CreatePurchasePage() {
                   <div className="grid grid-cols-2 gap-3">
 
                     <label className="space-y-1">
-                      <span className="text-xs text-neutral-500">
+                      <span className="text-xs text-[#455775] dark:text-[#b6c7df]">
                         ပိဿာ
                       </span>
 
@@ -2170,7 +2166,7 @@ export default function CreatePurchasePage() {
                     </label>
 
                     <label className="space-y-1">
-                      <span className="text-xs text-neutral-500">
+                      <span className="text-xs text-[#455775] dark:text-[#b6c7df]">
                         ကျပ်သား
                       </span>
 
@@ -2240,7 +2236,7 @@ export default function CreatePurchasePage() {
                           className={`min-h-12 rounded-lg px-1 text-xs font-semibold touch-manipulation ${
                             Number(dialogQuantity) === Number(value)
                               ? "bg-blue-600 text-white"
-                              : "bg-neutral-100 dark:bg-white/10"
+                              : "bg-[#dce9fc] dark:bg-[#203c61]"
                           }`}
                         >
                           {label}
@@ -2257,7 +2253,7 @@ export default function CreatePurchasePage() {
                 <p
                   className="
                     text-right text-xs
-                    text-neutral-500
+                    text-[#455775] dark:text-[#b6c7df]
                   "
                 >
                   စုစုပေါင်း{" "}
@@ -2281,8 +2277,8 @@ export default function CreatePurchasePage() {
                   className="
                     grid grid-cols-2 gap-1
                     rounded-xl
-                    bg-neutral-100 p-1
-                    dark:bg-white/5
+                    bg-[#dce9fc] p-1
+                    dark:bg-[#142237]
                   "
                 >
                   <button
@@ -2298,7 +2294,7 @@ export default function CreatePurchasePage() {
                       ${
                         dialogPriceMode === "unit"
                           ? "bg-blue-600 text-white"
-                          : "text-neutral-500"
+                          : "text-[#455775] dark:text-[#b6c7df]"
                       }
                     `}
                   >
@@ -2318,7 +2314,7 @@ export default function CreatePurchasePage() {
                       ${
                         dialogPriceMode === "total"
                           ? "bg-blue-600 text-white"
-                          : "text-neutral-500"
+                          : "text-[#455775] dark:text-[#b6c7df]"
                       }
                     `}
                   >
@@ -2329,7 +2325,7 @@ export default function CreatePurchasePage() {
                 {/* PRICE INPUT */}
 
                 <label className="block space-y-2">
-                  <span className="text-xs text-neutral-500">
+                  <span className="text-xs text-[#455775] dark:text-[#b6c7df]">
                     {dialogPriceMode === "unit"
                       ? `တစ်ယူနစ် ဝယ်ဈေး (${selectedProduct.unit})`
                       : "စုစုပေါင်း ဝယ်ယူငွေ"}
@@ -2366,7 +2362,7 @@ export default function CreatePurchasePage() {
                         pointer-events-none
                         absolute right-3 top-1/2
                         -translate-y-1/2
-                        text-sm text-neutral-500
+                        text-sm text-[#455775] dark:text-[#b6c7df]
                       "
                     >
                       {shopCurrency.currencySymbol}
@@ -2392,8 +2388,8 @@ export default function CreatePurchasePage() {
                       }}
                       className="
                         text-xs font-medium
-                        text-blue-600
-                        dark:text-blue-400
+                        text-[#0750ed]
+                        dark:text-[#73b5ff]
                       "
                     >
                       မူလအရင်းဈေး{" "}
@@ -2411,13 +2407,13 @@ export default function CreatePurchasePage() {
 
               <section
                 className="
-                  space-y-3 rounded-xl
-                  bg-blue-500/10 p-4
+                  space-y-3 rounded-xl border border-[#8caddf]
+                  bg-[#d6e5ff] p-4 dark:border-[#3f6092] dark:bg-[#142a47]
                 "
               >
 
                 <div className="flex justify-between gap-2">
-                  <span className="text-xs text-neutral-500">
+                  <span className="text-xs text-[#455775] dark:text-[#b6c7df]">
                     ဝယ်ယူအရေအတွက်
                   </span>
 
@@ -2428,7 +2424,7 @@ export default function CreatePurchasePage() {
                 </div>
 
                 <div className="flex justify-between gap-2">
-                  <span className="text-xs text-neutral-500">
+                  <span className="text-xs text-[#455775] dark:text-[#b6c7df]">
                     တစ်ယူနစ် ဝယ်ဈေး
                   </span>
 
@@ -2445,15 +2441,15 @@ export default function CreatePurchasePage() {
                     pt-3
                   "
                 >
-                  <p className="text-xs text-neutral-500">
+                  <p className="text-xs text-[#455775] dark:text-[#b6c7df]">
                     စုစုပေါင်း ဝယ်ယူငွေ
                   </p>
 
                   <p
                     className="
-                      mt-2 text-2xl font-bold
-                      tabular-nums text-blue-600
-                      dark:text-blue-400
+                      mt-2 font-[Georgia,serif] text-3xl font-semibold
+                      tabular-nums text-[#0750ed]
+                      dark:text-[#85bfff]
                     "
                   >
                     {dialogResult
@@ -2464,7 +2460,7 @@ export default function CreatePurchasePage() {
               </section>
 
               {dialogResult && dialogPriceMode === "total" && (
-                <p className="text-xs text-neutral-500">
+                <p className="text-xs text-[#455775] dark:text-[#b6c7df]">
                   တစ်ယူနစ်ဝယ်ဈေးသည် ခန့်မှန်းဖော်ပြချက်ဖြစ်ပြီး
                   ထည့်သွင်းထားသော စုစုပေါင်းဝယ်ဈေးအတိုင်း သိမ်းဆည်းပါမည်။
                 </p>
@@ -2481,9 +2477,9 @@ export default function CreatePurchasePage() {
               className="
                 grid shrink-0
                 grid-cols-[1fr_2fr] gap-3
-                border-t border-neutral-200
+                border-t border-[#a7bad8]
                 px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))]
-                dark:border-white/10
+                dark:border-[#40536f]
               "
             >
               <button
@@ -2521,10 +2517,11 @@ export default function CreatePurchasePage() {
       {supplierDialogOpen && (
         <CreateSupplierDialog
           open={supplierDialogOpen}
+          horizon
           onClose={() => setSupplierDialogOpen(false)}
           onCreated={handleSupplierCreated}
         />
       )}
-    </main>
+    </div>
   );
 }

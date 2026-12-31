@@ -44,6 +44,7 @@ type SupplierWithAddress = Supplier & { address?: string | null };
 
 type Props = {
   open: boolean;
+  horizon?: boolean;
 
   onClose: () => void;
 
@@ -165,6 +166,7 @@ function readSupplier(
 
 export default function CreateSupplierDialog({
   open,
+  horizon = false,
   onClose,
   onCreated,
 }: Props) {
@@ -763,7 +765,7 @@ export default function CreateSupplierDialog({
         closeDialog();
       }}
 
-      className="
+      className={`
         fixed inset-0 m-auto
 
         w-[calc(100%-16px)]
@@ -788,7 +790,8 @@ export default function CreateSupplierDialog({
 
         dark:bg-neutral-900
         dark:text-neutral-50
-      "
+       ${horizon ? "border border-[#a7bad8]! bg-[#e5efff]! text-[#101e37]! dark:border-[#40536f]! dark:bg-[#0f1d30]! dark:text-[#f0f4fc]! [&_header]:border-[#a7bad8]! [&_footer]:border-[#a7bad8]! [&_footer]:bg-[#e5efff]! dark:[&_header]:border-[#40536f]! dark:[&_footer]:border-[#40536f]! dark:[&_footer]:bg-[#0f1d30]! [&_h2]:font-[Georgia,serif] [&_input]:border-[#a7bad8]! [&_textarea]:border-[#a7bad8]! [&_input]:bg-[#edf3ff]! [&_textarea]:bg-[#edf3ff]! dark:[&_input]:border-[#40536f]! dark:[&_textarea]:border-[#40536f]! dark:[&_input]:bg-[#142237]! dark:[&_textarea]:bg-[#142237]! dark:[&_p]:text-slate-200" : ""}
+      `}
     >
 
       <form

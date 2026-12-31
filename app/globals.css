@@ -177,3 +177,81 @@ body {
   }
 }
 /* binhlaig-ui-theme:end */
+
+/* BINHLAIG PURCHASE HORIZON — Tailwind design tokens */
+:root {
+  --ph-bg: #f5f8ff;
+  --ph-ink: #0f244d;
+  --ph-muted: #526681;
+  --ph-border: #a8badb70;
+  --ph-card: #f4f8ff;
+  --ph-field: #ffffff80;
+  --ph-hover: #c1d6fa40;
+  --ph-active: #dce9ff;
+  --ph-primary: #2563eb;
+  --ph-link: #1d4ed8;
+  --ph-lavender: #b9b5fa;
+  --ph-sky: #75baee;
+  --ph-line-start: #8175d9;
+  --ph-line-end: #3689d9;
+  --ph-amber: #9b5008;
+  --ph-green: #08774d;
+  --ph-wave-a: #a7c9f48c;
+  --ph-wave-b: #c2b4f77a;
+  --ph-wave-edge: #ffffff8c;
+  --ph-page-background: radial-gradient(ellipse at 95% 5%, #c6cafa55, transparent 43%), radial-gradient(ellipse at 10% 95%, #a7d4f64d, transparent 50%), var(--ph-bg);
+}
+
+.dark {
+  --ph-bg: #0b1426;
+  --ph-ink: #f1f5f9;
+  --ph-muted: #a5b5cf;
+  --ph-border: #45618b75;
+  --ph-card: #16243c;
+  --ph-field: #16243cbd;
+  --ph-hover: #3454824a;
+  --ph-active: #254573;
+  --ph-primary: #2563eb;
+  --ph-link: #93c5fd;
+  --ph-lavender: #a78bfa;
+  --ph-sky: #60a5fa;
+  --ph-line-start: #c4b5fd;
+  --ph-line-end: #60a5fa;
+  --ph-amber: #fbbf75;
+  --ph-green: #86efac;
+  --ph-wave-a: #1d4ed85e;
+  --ph-wave-b: #6335c654;
+  --ph-wave-edge: #93c5fd28;
+  --ph-page-background: radial-gradient(ellipse at 95% 0%, #453b9b30, transparent 39%), radial-gradient(ellipse at 0 100%, #183c7738, transparent 48%), var(--ph-bg);
+}
+
+@theme inline {
+  --color-ph-bg: var(--ph-bg);
+  --color-ph-ink: var(--ph-ink);
+  --color-ph-muted: var(--ph-muted);
+  --color-ph-border: var(--ph-border);
+  --color-ph-card: var(--ph-card);
+  --color-ph-field: var(--ph-field);
+  --color-ph-hover: var(--ph-hover);
+  --color-ph-active: var(--ph-active);
+  --color-ph-primary: var(--ph-primary);
+  --color-ph-link: var(--ph-link);
+  --color-ph-lavender: var(--ph-lavender);
+  --color-ph-sky: var(--ph-sky);
+  --color-ph-line-start: var(--ph-line-start);
+  --color-ph-line-end: var(--ph-line-end);
+  --color-ph-amber: var(--ph-amber);
+  --color-ph-green: var(--ph-green);
+  --color-ph-wave-a: var(--ph-wave-a);
+  --color-ph-wave-b: var(--ph-wave-b);
+  --color-ph-wave-edge: var(--ph-wave-edge);
+}
+
+@keyframes ph-horizon-lower {
+  from { transform: translate3d(-1%, 0, 0) rotate(-7deg); }
+  to { transform: translate3d(3%, -9%, 0) rotate(-4deg); }
+}
+@keyframes ph-horizon-upper {
+  from { transform: translate3d(0, 0, 0) rotate(13deg); }
+  to { transform: translate3d(-4%, 9%, 0) rotate(9deg); }
+}

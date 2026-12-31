@@ -10,14 +10,13 @@ import {
 
 import DeleteDraftDialog from "./DeleteDraftDialog";
 import Link from "next/link";
+import { motion, useReducedMotion } from "motion/react";
+import PurchaseHorizonChart from "./PurchaseHorizonChart";
 
 import {
   ShoppingBag,
-  CalendarDays,
   Wallet,
-  Clock,
   Plus,
-  Truck,
   Search,
   RefreshCw,
   Eye,
@@ -25,16 +24,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Loader2,
-  LayoutDashboard,
-  ClipboardList,
-  Package,
-  Layers,
-  Boxes,
   X,
   CreditCard,
   Filter,
-  ArrowUpRight,
-  AlertCircle,
+  CalendarDays,
+  MoreHorizontal,
 } from "lucide-react";
 
 import {
@@ -45,6 +39,7 @@ import {
 
 import type {
   Purchase,
+  Supplier,
   PurchaseSummary,
   PurchasePayment,
   PaymentMethod,
@@ -58,7 +53,6 @@ import {
 } from "@/lib/purchases/calculations";
 
 import {
-  Heading,
   ErrorBox,
   panel,
   input,
@@ -70,7 +64,7 @@ import {
    CONFIGURATION
 ======================================== */
 
-const PAGE_SIZE = 15;
+const PAGE_SIZE = 10;
 
 const PURCHASE_STATUSES = [
   "DRAFT",
@@ -100,6 +94,7 @@ type DashboardSummary = PurchaseSummary & {
 
 type Filters = {
   search: string;
+  supplierId: string;
   status: string;
   paymentStatus: string;
   fromDate: string;
@@ -108,6 +103,7 @@ type Filters = {
 
 const EMPTY_FILTERS: Filters = {
   search: "",
+  supplierId: "",
   status: "",
   paymentStatus: "",
   fromDate: "",
@@ -1135,7 +1131,7 @@ export default function PurchaseDashboard() {
   const [deleteNotice, setDeleteNotice] = useState("");
   const shopCurrency = useShopCurrency();
   const [tab, setTab] =
-    useState<DashboardTab>("overview");
+    useState<DashboardTab>("history");
 
   const [filters, setFilters] =
     useState<Filters>({
@@ -1184,6 +1180,9 @@ export default function PurchaseDashboard() {
   const [filterError, setFilterError] =
     useState("");
 
+  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [supplierError, setSupplierError] = useState("");
+  const supplierRef = useRef<HTMLSelectElement>(null);
   const historyRef =
     useRef<HTMLElement>(null);
 
@@ -1245,6 +1244,48 @@ export default function PurchaseDashboard() {
     };
   }, [reload]);
 
+  useEffect(() => {
+    let live = true;
+    async function loadSuppliers() {
+      try {
+        const found: Supplier[] = [];
+        for (let p = 0; p < 10; p++) {
+          const response = await api<unknown>(`suppliers?page=${p}&size=100`);
+          if (!live) return;
+          const body = response && typeof response === "object" && "content" in response ? response.content : response;
+          if (!Array.isArray(body)) throw new Error("Invalid supplier list");
+          found.push(...body.filter((x): x is Supplier => !!x && Number.isSafeInteger(x.id) && x.id > 0 && typeof x.name === "string"));
+          const totalPages = response && typeof response === "object" && "totalPages" in response ? response.totalPages : null;
+          if (typeof totalPages !== "number" || p + 1 >= totalPages) break;
+          if (p === 9 && live) setSupplierError("Showing first 1,000 suppliers. Use search for other suppliers.");
+        }
+        if (live) setSuppliers([...new Map(found.map(x => [x.id,x])).values()]);
+      } catch { if (live) setSupplierError("Supplier list unavailable. Search by supplier name instead."); }
+    }
+    setSupplierError("");
+    void loadSuppliers();
+    return () => { live = false; };
+  }, [reload]);
+
+  useEffect(() => {
+    function navigate(event: Event) {
+      const action = (event as CustomEvent<string>).detail;
+      if (action === "refresh") setReload(v => v + 1);
+      if (action === "history" || action === "payments") {
+        setTab(action);
+        setPage(0);
+        setQuery("");
+        setFilters({ ...EMPTY_FILTERS, ...(action === "payments" ? { status: "CONFIRMED", paymentStatus: "UNPAID" } : {}) });
+      }
+      if (action === "suppliers") {
+        supplierRef.current?.scrollIntoView({block: "nearest"});
+        supplierRef.current?.focus();
+      }
+    }
+    window.addEventListener("binhlaig:purchase-navigation", navigate);
+    return () => window.removeEventListener("binhlaig:purchase-navigation", navigate);
+  }, []);
+
   /* ======================================
      LOAD PURCHASE HISTORY
   ====================================== */
@@ -1290,6 +1331,8 @@ export default function PurchaseDashboard() {
         filters.search
       );
     }
+
+    if (filters.supplierId) params.set("supplierId", filters.supplierId);
 
     if (filters.status) {
       params.set(
@@ -1388,6 +1431,8 @@ export default function PurchaseDashboard() {
     }));
   }
 
+  useEffect(() => { window.dispatchEvent(new CustomEvent("binhlaig:purchase-tab", {detail: tab})); }, [tab]);
+
   function resetFilters() {
     setQuery("");
     setPage(0);
@@ -1436,909 +1481,284 @@ export default function PurchaseDashboard() {
     });
   }
 
-  /* ======================================
-     SUMMARY CARDS
-  ====================================== */
-
   const metrics = [
-    {
-      label: "ယနေ့ ဝယ်ယူငွေ",
-
-      subtitle: "Today Purchase",
-
-      value: summary?.todayPurchaseTotal,
-
-      Icon: ShoppingBag,
-
-      color:
-        "text-blue-600 dark:text-blue-400",
-
-      bg: "bg-blue-500/10",
-    },
-    {
-      label: "ယခုလ ဝယ်ယူငွေ",
-
-      subtitle: "Monthly Purchase",
-
-      value: summary?.monthPurchaseTotal,
-
-      Icon: CalendarDays,
-
-      color:
-        "text-cyan-600 dark:text-cyan-400",
-
-      bg: "bg-cyan-500/10",
-    },
-    {
-      label: "ပေးချေပြီးငွေ",
-
-      subtitle: "Period Payments",
-
-      value: summary?.paidAmount,
-
-      Icon: Wallet,
-
-      color:
-        "text-emerald-600 dark:text-emerald-400",
-
-      bg: "bg-emerald-500/10",
-    },
-    {
-      label: "ပေးရန်ကျန်ငွေ",
-
-      subtitle: "Outstanding Balance",
-
-      value: summary?.outstandingAmount,
-
-      Icon: Clock,
-
-      color:
-        "text-amber-600 dark:text-amber-400",
-
-      bg: "bg-amber-500/10",
-    },
+    { label: "ယခုလ ဝယ်ယူငွေ", subtitle: "Monthly spend", value: summary?.monthPurchaseTotal },
+    { label: "ယနေ့ ဝယ်ယူငွေ", subtitle: "Today purchases", value: summary?.todayPurchaseTotal },
+    { label: "ပေးချေပြီးငွေ", subtitle: "Payments made", value: summary?.paidAmount },
+    { label: "ပေးရန်ကျန်ငွေ", subtitle: "Outstanding", value: summary?.outstandingAmount },
   ];
 
-  /* ======================================
-     WEEKLY CHART
-
-     Do not aggregate different currencies.
-     Duplicate dates indicate that the proxy
-     may have stripped currency information.
-  ====================================== */
-
-  const rawSeries = Array.isArray(
-    summary?.lastSevenDays
-  )
-    ? summary.lastSevenDays
-    : [];
-
-  const series = rawSeries.flatMap(
-    (item) => {
-      if (
-        !item ||
-        !validDate(item.date)
-      ) {
-        return [];
-      }
-
-      return [{
-        date: item.date,
-        total: readAmount(item.total),
-      }];
-    }
-  ).sort(
-    (a, b) =>
-      a.date.localeCompare(b.date)
+  // Preserve the original summary validation. Missing or duplicate days are
+  // not converted to zero, and no payment series is fabricated.
+  const rawSeries = Array.isArray(summary?.lastSevenDays) ? summary.lastSevenDays : [];
+  const series = rawSeries.flatMap((item) => {
+    if (!item || !validDate(item.date)) return [];
+    const total = readAmount(item.total);
+    return total === null ? [] : [{ date: item.date, total }];
+  }).sort((a, b) => a.date.localeCompare(b.date));
+  const chartValid = series.length === 7 && rawSeries.length === 7 &&
+    new Set(series.map(item => item.date)).size === 7;
+  const chartWarning = !summaryLoading && summary && !chartValid
+    ? "Weekly Purchase Data မပြည့်စုံပါ။ Currency နှင့် API Response ကို စစ်ဆေးပါ။"
+    : "";
+  const selectedDate = filters.fromDate && filters.fromDate === filters.toDate
+    ? filters.fromDate : "";
+  
+  // Header month controls the history range; the financial metrics remain the shop's current summary.
+  const currentMonth = updatedAt === null ? "" : shopDate(timezone).slice(0, 7);
+  const selectedMonth = filters.fromDate ? filters.fromDate.slice(0, 7) : currentMonth;
+  function chooseMonth(value: string) {
+    if (!/^\d{4}-\d{2}$/.test(value)) return;
+    const [year, month] = value.split("-").map(Number);
+    if (year < 1000 || month < 1 || month > 12) return;
+    const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    setPage(0);
+    setFilters(prev => ({ ...prev, fromDate: value + "-01", toDate: value + "-" + String(lastDay).padStart(2, "0") }));
+  }
+  function ledgerNumber(value: unknown, code: string) {
+    const amount = readAmount(value);
+    return amount === null ? "—" : new Intl.NumberFormat("en-US", {minimumFractionDigits: code === "THB" ? 2 : 0, maximumFractionDigits: code === "THB" || !Number.isInteger(amount) ? 2 : 0}).format(amount);
+  }
+  // Deliberately scoped to visible records, not a fabricated shop-wide list.
+  const outstandingRows = rows.filter(row =>
+    ["CONFIRMED", "PARTIALLY_RETURNED"].includes(row.status) &&
+    (readAmount(row.outstandingAmount) ?? 0) > 0
   );
-
-  const uniqueDates =
-    new Set(series.map(item => item.date));
-
-  const chartValid =
-    series.length === 7 &&
-    uniqueDates.size === 7 &&
-    series.every(item => item.total !== null);
-
-  const chartWarning =
-    !summaryLoading &&
-    summary &&
-    !chartValid
-      ? "Weekly Purchase Data မပြည့်စုံပါ။ Currency နှင့် API Response ကို စစ်ဆေးပါ။"
-      : "";
-
-  const chartMax = Math.max(
-    1,
-    ...series.map(
-      item => item.total ?? 0
-    )
-  );
-
-  const selectedDate =
-    filters.fromDate &&
-    filters.fromDate === filters.toDate
-      ? filters.fromDate
-      : "";
-
-  const isRefreshing =
-    loading || summaryLoading;
-
-  /* ======================================
-     DASHBOARD UI
-  ====================================== */
+  const reducedMotion = useReducedMotion();
+  const hasFilters = Object.values(filters).some(Boolean);
 
   return (
-    <main
-      className="
-        mx-auto w-full min-w-0
-        space-y-4 p-3
-        text-neutral-950
-        sm:p-4 lg:p-5
-        dark:text-neutral-50
-      "
-    >
-
-      {/* ==================================
-          HEADER
-      ================================== */}
-
-      <Heading
-        title="Purchase Management"
-        description="Binhlaig Shop · ဝယ်ယူစာရင်း"
-      >
-        <button
-          type="button"
-          disabled={isRefreshing}
-          aria-label="Refresh dashboard"
-          className={button}
-          onClick={() =>
-            setReload(value => value + 1)
-          }
-        >
-          <RefreshCw
-            size={17}
-            className={
-              isRefreshing
-                ? "animate-spin"
-                : ""
-            }
-          />
-          Refresh
-        </button>
-
-        <Link
-          href="/dashboard/purchases/new"
-          className={primary}
-        >
-          <Plus size={18} />
-          New Purchase
-        </Link>
-      </Heading>
-
-      {/* ==================================
-          NAVIGATION
-      ================================== */}
-
-      <nav
-        aria-label="Purchase navigation"
-        className="flex flex-wrap gap-2"
-      >
-        {[
-          {
-            id: "overview",
-            label: "Overview",
-            Icon: LayoutDashboard,
-          },
-          {
-            id: "history",
-            label: "History",
-            Icon: ClipboardList,
-          },
-          {
-            id: "payments",
-            label: "Supplier Payments",
-            Icon: Wallet,
-          },
-        ].map((item) => {
-          const Icon = item.Icon;
-
-          return (
-            <button
-              key={item.id}
-              type="button"
-              aria-pressed={tab === item.id}
-              onClick={() =>
-                changeTab(
-                  item.id as DashboardTab
-                )
-              }
-              className={
-                tab === item.id
-                  ? primary
-                  : button
-              }
-            >
-              <Icon size={16} />
-              {item.label}
-            </button>
-          );
-        })}
-
-        <Link
-          href="/dashboard/products"
-          className={button}
-        >
-          <Package size={16} />
-          Products
-        </Link>
-
-        <Link
-          href="/dashboard/products/categories"
-          className={button}
-        >
-          <Layers size={16} />
-          Categories
-        </Link>
-
-        <Link
-          href="/dashboard/products/masters"
-          className={button}
-        >
-          <Boxes size={16} />
-          Masters
-        </Link>
-      </nav>
+    <div className="[--ph-ink:#101e37] [--ph-muted:#455775] [--ph-border:#a7bad8] [--ph-field:#e6efff] [--ph-hover:#cbdcf65c] [--ph-active:#c6dafb] [--ph-primary:#0649e8] [--ph-link:#0649dc] [--ph-card:#eff5ff] [--ph-amber:#a45b12] [--ph-green:#08774d] [--ph-line-start:#8e7bdb] dark:[--ph-ink:#f0f4fc] dark:[--ph-muted:#d2def0] dark:[--ph-border:#40536f] dark:[--ph-field:#142237] dark:[--ph-hover:#20375775] dark:[--ph-active:#203c61] dark:[--ph-link:#73b5ff] dark:[--ph-card:#142237] dark:[--ph-chart-grid:#263a54] dark:[--ph-amber:#f7bf61] dark:[--ph-green:#a1eab9] dark:[--ph-line-start:#baa0ff] relative mx-auto flex w-full min-w-0 max-w-[1840px] flex-col gap-0 text-[color:var(--ph-ink,#101e37)] tabular-nums [&_button]:touch-manipulation [&_a]:touch-manipulation [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-[color:var(--ph-link,#0649dc)] [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-[color:var(--ph-link,#0649dc)] [&_input:focus-visible]:outline-2 [&_input:focus-visible]:outline-[color:var(--ph-link,#0649dc)] [&_select:focus-visible]:outline-2 [&_select:focus-visible]:outline-[color:var(--ph-link,#0649dc)] [&_summary:focus-visible]:outline-2 [&_summary:focus-visible]:outline-[color:var(--ph-link,#0649dc)] [&_button:disabled]:cursor-not-allowed [&_button:disabled]:opacity-45 motion-reduce:[&_*]:transition-none">
+      <div className="flex flex-wrap items-center justify-between gap-3 pb-2 sm:pb-3">
+        <h1 className="font-[Georgia,serif] text-[clamp(2rem,3.2vw,2.9rem)] leading-[1.12] font-semibold tracking-tight">Purchases</h1>
+        <div className="flex flex-wrap items-center gap-3 sm:gap-5">
+          <label className="flex min-h-11 items-center gap-2 font-[Georgia,serif] text-base" title="Filter history by month">
+            <CalendarDays size={20} />
+            <input aria-label="Purchase history month" type="month" value={selectedMonth} onChange={e => chooseMonth(e.target.value)} className="min-w-0 cursor-pointer bg-transparent px-1 py-1 dark:[color-scheme:dark]" />
+          </label>
+          <span className="hidden h-7 w-px bg-[#a7bad8] sm:block dark:bg-[#40536f]"/>
+          <Link href="/dashboard/purchases/new" className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg bg-[#0750ed] px-4 font-medium text-white shadow-sm hover:bg-[#003ac5] dark:bg-linear-to-b dark:from-[#2378ff] dark:to-[#0750e8] dark:shadow-[0_4px_16px_#0750ed35] dark:hover:from-[#3987ff] active:scale-[.98]"><Plus size={19}/> New purchase</Link>
+        </div>
+      </div>
 
       <ErrorBox message={summaryError} />
-
-      <ErrorBox
-        message={summary?.warning || ""}
-      />
-
-      {/* ==================================
-          SUMMARY CARDS
-
-          Four columns at tablet landscape.
-      ================================== */}
-
-      <section
-        className="
-          grid min-w-0
-          grid-cols-2 gap-2
-          lg:grid-cols-4 lg:gap-3
-        "
-      >
-        {metrics.map((item) => {
-          const Icon = item.Icon;
-
-          return (
-            <div
-              key={item.label}
-              className="
-                min-w-0 rounded-xl
-                bg-white p-3 shadow-sm
-                ring-1 ring-black/5
-                dark:bg-neutral-900
-                dark:ring-white/10
-              "
-            >
-              <div className="flex items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="text-xs font-medium text-neutral-500">
-                    {item.label}
-                  </p>
-
-                  <p className="mt-1 text-[10px] text-neutral-400">
-                    {item.subtitle}
-                  </p>
-                </div>
-
-                <div
-                  className={`
-                    grid size-9 shrink-0
-                    place-items-center
-                    rounded-lg
-                    ${item.bg}
-                    ${item.color}
-                  `}
-                >
-                  <Icon size={18} />
-                </div>
-              </div>
-
-              {summaryLoading ? (
-                <div className="mt-3 h-7 w-3/4 animate-pulse rounded bg-neutral-500/10" />
-              ) : (
-                <p
-                  className={`
-                    mt-3 break-words
-                    text-lg font-bold
-                    tabular-nums
-                    xl:text-xl
-                    ${item.color}
-                  `}
-                >
-                  {displayAmount(
-                    item.value,
-                    currency
-                  )}
-                </p>
-              )}
-            </div>
-          );
-        })}
+      <ErrorBox message={summary?.warning || ""} />
+      <section className="grid grid-cols-2 gap-y-4 border-y border-[color:var(--ph-border,#a7bad8)] py-5 sm:grid-cols-[1.15fr_repeat(3,minmax(0,1fr))] sm:gap-y-0" aria-label="Purchase financial summary">
+        {metrics.map((item,index) => (
+          <div key={item.subtitle} className="min-w-0 px-3 even:border-l border-[color:var(--ph-border,#a7bad8)] sm:px-[clamp(15px,2.8vw,44px)] sm:[&:not(:first-child)]:border-l">
+            <p title={item.label} className="mb-2 text-[11px] font-semibold tracking-[.09em] uppercase sm:text-xs">{item.subtitle}</p>
+            {summaryLoading ? <div className="h-10 w-[85%] rounded bg-blue-300/30 motion-safe:animate-pulse"/> :
+              <p className={`font-[Georgia,serif] font-medium tracking-tight leading-none ${index === 0 ? "text-[clamp(1.65rem,3.15vw,3.1rem)]" : "text-[clamp(1.4rem,2.45vw,2.45rem)]"} ${index === 3 ? "text-[#a45b12] dark:text-[#f5a746]" : ""}`}>
+                {ledgerNumber(item.value,currency)} <span className="inline-block text-[.51em] tracking-normal">{currency}</span>
+              </p>}
+          </div>
+        ))}
       </section>
 
-      {updatedAt !== null && (
-        <p className="text-right text-[10px] text-neutral-500">
-          Last updated:{" "}
-          {new Date(updatedAt).toLocaleTimeString(
-            "en-GB",
-            {
-              timeZone: timezone,
-              hour: "2-digit",
-              minute: "2-digit",
-              second: "2-digit",
-            }
-          )}
-        </p>
-      )}
-
-      {/* ==================================
-          WEEKLY CHART
-      ================================== */}
-
-      {tab === "overview" && (
-        <section className={panel}>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="font-semibold">
-                နောက်ဆုံး ၇ ရက် ဝယ်ယူငွေ
-              </h2>
-
-              <p className="mt-1 text-xs text-neutral-500">
-                Weekly Purchase Overview
-              </p>
-            </div>
-
-            <CalendarDays
-              size={20}
-              className="text-blue-600"
-            />
-          </div>
-
-          <ErrorBox message={chartWarning} />
-
-          {summaryLoading ? (
-            <Loading label="Loading chart..." />
-          ) : chartValid ? (
-            <>
-              <div className="mt-5 flex h-48 min-w-0 items-end gap-2 sm:gap-4">
-                {series.map((item) => {
-                  const height =
-                    (item.total ?? 0) /
-                    chartMax * 100;
-
-                  const active =
-                    selectedDate === item.date;
-
-                  return (
-                    <button
-                      key={item.date}
-                      type="button"
-                      title={`${item.date}: ${displayAmount(
-                        item.total,
-                        currency
-                      )}`}
-                      aria-label={`View purchases on ${item.date}`}
-                      onClick={() =>
-                        selectDate(item.date)
-                      }
-                      className="
-                        group flex h-full
-                        min-w-0 flex-1
-                        flex-col items-center
-                        justify-end gap-1
-                        rounded-lg
-                        focus-visible:outline-2
-                        focus-visible:outline-blue-500
-                      "
-                    >
-                      <span className="w-full truncate text-center text-[10px] font-semibold tabular-nums sm:text-xs">
-                        {displayAmount(
-                          item.total,
-                          currency
-                        )}
-                      </span>
-
-                      <div className="flex w-full flex-1 items-end">
-                        <div
-                          style={{
-                            height: `${height}%`,
-                            minHeight: 3,
-                          }}
-                          className={`
-                            w-full rounded-t-md
-                            bg-linear-to-t
-                            transition-all duration-500
-                            motion-reduce:transition-none
-                            group-hover:opacity-75
-                            ${
-                              active
-                                ? "from-emerald-600 to-emerald-400"
-                                : "from-blue-700 to-blue-400"
-                            }
-                          `}
-                        />
-                      </div>
-
-                      <span className="mt-1 text-[10px] text-neutral-500">
-                        {item.date.slice(5)}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <p className="mt-3 text-center text-xs text-neutral-500">
-                ရက်စွဲတစ်ခုကို နှိပ်ပြီး ဝယ်ယူစာရင်း ကြည့်နိုင်ပါသည်။
-              </p>
-            </>
-          ) : (
-            <p className="py-8 text-center text-xs text-neutral-500">
-              Weekly data မရရှိသေးပါ။
-            </p>
-          )}
-        </section>
-      )}
-
-      {/* ==================================
-          SUPPLIER PAYMENT CONTROLS
-      ================================== */}
-
-      {tab === "payments" && (
-        <section className={panel}>
-          <div className="flex items-center gap-2">
-            <Truck
-              size={20}
-              className="text-blue-600"
-            />
-
-            <h2 className="font-semibold">
-              Supplier Payments
-            </h2>
-          </div>
-
-          <p className="mt-2 text-xs text-neutral-500">
-            ဝယ်ယူစာရင်းအလိုက် ပေးချေပြီးငွေနှင့် ပေးရန်ကျန်ငွေများကို စစ်ဆေးနိုင်ပါသည်။
-          </p>
-
-          <div className="mt-4 flex flex-wrap gap-2">
-            {PAYMENT_STATUSES.map((status) => (
-              <button
-                key={status}
-                type="button"
-                onClick={() =>
-                  updateFilter(
-                    "paymentStatus",
-                    status
-                  )
-                }
-                className={
-                  filters.paymentStatus === status
-                    ? primary
-                    : button
-                }
-              >
-                {status}
-              </button>
-            ))}
-
-            <button
-              type="button"
-              className={button}
-              onClick={() => {
-                setPage(0);
-
-                setFilters(current => ({
-                  ...current,
-                  status: "",
-                  paymentStatus: "",
-                }));
-              }}
-            >
-              All Payments
+      <div className="flex flex-wrap items-center justify-between border-b border-[color:var(--ph-border,#a7bad8)] sm:gap-3">
+        <nav className="flex items-stretch [&>button]:relative [&>button]:min-h-11 [&>button]:px-4 [&>button]:py-[9px] [&>button]:font-[Georgia,serif] [&>button]:text-base [&>button]:font-semibold" aria-label="Purchase navigation">
+          {([
+            { id: "overview", label: "Overview" },
+            { id: "history", label: "History" },
+            { id: "payments", label: "Payments" },
+          ] as const).map(item => (
+            <button key={item.id} type="button" aria-pressed={tab === item.id}
+              onClick={() => changeTab(item.id)} className={tab === item.id ? "text-[color:var(--ph-link,#0649dc)]" : "text-[color:var(--ph-muted,#455775)] hover:text-[color:var(--ph-link,#0649dc)]"}>
+              {item.label}
+              {tab === item.id && <motion.span className="absolute -bottom-px inset-x-2 h-[3px] rounded-t-[3px] bg-[color:var(--ph-link,#0649dc)]"
+                layoutId="purchase-ledger-active-tab"
+                transition={reducedMotion ? { duration: 0 } : { type: "spring", stiffness: 450, damping: 35 }} />}
             </button>
+          ))}
+        </nav>
+        <details className="relative z-20">
+          <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1 px-2 text-xs [&::-webkit-details-marker]:hidden"><MoreHorizontal size={20}/><span className="sr-only">Purchase resources</span></summary>
+          <div className="absolute right-0 z-20 grid w-40 gap-2 rounded-lg border border-[#a7bad8] bg-[#eff5ff] p-3 text-sm shadow-lg dark:border-[#40536f] dark:bg-[#142237]">
+            <Link href="/dashboard/products">Products</Link><Link href="/dashboard/products/categories">Categories</Link><Link href="/dashboard/products/masters">Masters</Link>
           </div>
-        </section>
-      )}
+        </details>
+      </div>
 
-      {/* ==================================
-          PURCHASE HISTORY
-      ================================== */}
-
-      <section
-        ref={historyRef}
-        className={`${panel} min-w-0 scroll-mt-4`}
-      >
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="font-semibold">
-              {tab === "payments"
-                ? "Purchase Payments"
-                : "Purchase History"}
-            </h2>
-
-            <p className="mt-1 text-xs text-neutral-500">
-              စာရင်းစုစုပေါင်း{" "}
-              {totalElements.toLocaleString()} ခု
-            </p>
-          </div>
-
-          <button
-            type="button"
-            className={button}
-            onClick={resetFilters}
-          >
-            <Filter size={15} />
-            Reset Filters
-          </button>
-        </div>
-
-        {/* FILTERS */}
-
-        <form
-          className="grid min-w-0 grid-cols-2 gap-2 lg:grid-cols-4"
-          onSubmit={(event) => {
-            event.preventDefault();
-
-            updateFilter(
-              "search",
-              query.trim()
-            );
-          }}
-        >
-          <div className="relative col-span-2 min-w-0">
-            <Search
-              size={17}
-              className="
-                absolute left-3 top-1/2
-                -translate-y-1/2
-                text-neutral-400
-              "
-            />
-
-            <input
-              aria-label="Search purchases"
-              className={`${input} pl-10`}
-              value={query}
-              placeholder="Purchase No. / Supplier"
-              onChange={(event) =>
-                setQuery(event.target.value)
-              }
-            />
-          </div>
-
-          <select
-            aria-label="Purchase status"
-            className={`${input} dark:bg-neutral-900`}
-            value={filters.status}
-            onChange={(event) =>
-              updateFilter(
-                "status",
-                event.target.value
-              )
-            }
-          >
-            <option value="">
-              All Status
-            </option>
-
-            {PURCHASE_STATUSES.map(status => (
-              <option
-                key={status}
-                value={status}
-              >
-                {status}
-              </option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Payment status"
-            className={`${input} dark:bg-neutral-900`}
-            value={filters.paymentStatus}
-            onChange={(event) =>
-              updateFilter(
-                "paymentStatus",
-                event.target.value
-              )
-            }
-          >
-            <option value="">
-              All Payments
-            </option>
-
+      <div className="mt-7 grid grid-cols-1 items-start gap-[24px] min-[1100px]:grid-cols-[minmax(0,1.72fr)_minmax(0,1fr)]">
+        <section ref={historyRef} className="flex min-w-0 scroll-mt-[18px] flex-col gap-3">
+          {tab === "payments" && <div className="flex flex-wrap gap-1.5">
             {PAYMENT_STATUSES.map(status => (
-              <option
-                key={status}
-                value={status}
-              >
-                {status}
-              </option>
+              <button key={status} type="button" aria-pressed={filters.paymentStatus === status}
+                className={filters.paymentStatus === status ? "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap transition active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-45 border-[color:var(--ph-link,#0649dc)] bg-[color:var(--ph-active,#c6dafb)] text-[color:var(--ph-link,#0649dc)]" : "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap transition active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-45 border-[color:var(--ph-border,#a7bad8)] bg-[color:var(--ph-field,#e6efff)] text-[color:var(--ph-ink,#101e37)] hover:bg-[color:var(--ph-active,#c6dafb)]"}
+                onClick={() => updateFilter("paymentStatus", status)}>{status}</button>
             ))}
-          </select>
-
-          <label className="min-w-0 space-y-1">
-            <span className="text-[10px] text-neutral-500">
-              From Date
-            </span>
-
-            <input
-              type="date"
-              value={filters.fromDate}
-              className={input}
-              onChange={(event) =>
-                updateFilter(
-                  "fromDate",
-                  event.target.value
-                )
-              }
-            />
-          </label>
-
-          <label className="min-w-0 space-y-1">
-            <span className="text-[10px] text-neutral-500">
-              To Date
-            </span>
-
-            <input
-              type="date"
-              value={filters.toDate}
-              className={input}
-              onChange={(event) =>
-                updateFilter(
-                  "toDate",
-                  event.target.value
-                )
-              }
-            />
-          </label>
-
-          <div className="col-span-2 flex flex-wrap items-end gap-2">
-            <button
-              type="submit"
-              className={`${primary} flex-1`}
-            >
-              <Search size={16} />
-              Search
-            </button>
-
-            <button
-              type="button"
-              aria-label="Reload purchase history"
-              disabled={loading}
-              className={button}
-              onClick={() =>
-                setReload(value => value + 1)
-              }
-            >
-              <RefreshCw size={17} />
-            </button>
-          </div>
-        </form>
-
-        <div className="mt-3 space-y-2">
-          <ErrorBox message={filterError} />
-          {deleteNotice && <div role="status" className="flex items-center justify-between rounded-xl bg-emerald-500/10 px-4 py-2 text-sm">
-            {deleteNotice}
-            <button type="button" aria-label="ပိတ်ရန်" className="p-2" onClick={()=>setDeleteNotice("")}><X size={16}/></button>
+            <button type="button" className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap transition active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-45 border-[color:var(--ph-border,#a7bad8)] bg-[color:var(--ph-field,#e6efff)] text-[color:var(--ph-ink,#101e37)] hover:bg-[color:var(--ph-active,#c6dafb)]" onClick={() => {
+              setPage(0);
+              setFilters(current => ({ ...current, status: "", paymentStatus: "" }));
+            }}>All payments</button>
           </div>}
 
-          <ErrorBox message={error} />
-        </div>
-
-        {/* =================================
-            PURCHASE TABLE
-        ================================= */}
-
-        {loading ? (
-          <Loading label="Loading purchases..." />
-        ) : !rows.length ? (
-          !error &&
-          !filterError && (
-            <div className="flex flex-col items-center gap-3 py-12">
-              <ShoppingBag className="size-10 text-neutral-400" />
-
-              <p className="text-sm text-neutral-500">
-                ကိုက်ညီသော ဝယ်ယူစာရင်း မရှိပါ။
-              </p>
-
-              <Link
-                href="/dashboard/purchases/new"
-                className={primary}
-              >
-                <Plus size={17} />
-                New Purchase
-              </Link>
+          <form className="flex flex-col gap-[7px]" onSubmit={event => {
+            event.preventDefault();
+            updateFilter("search", query.trim());
+          }}>
+            <div className="flex flex-wrap items-center gap-2 lg:gap-3">
+              <h2 className="mr-auto font-[Georgia,serif] text-[clamp(1.15rem,1.65vw,1.55rem)] font-semibold tracking-tight">{tab === "payments" ? "Purchase Payments" : "Purchase History"}</h2>
+              <div className="flex min-w-[155px] flex-1 items-center rounded-lg border border-[color:var(--ph-border,#a7bad8)] bg-white/20 px-2.5 focus-within:ring-1 focus-within:ring-blue-500 dark:bg-[#142237]/90">
+                <button type="submit" aria-label="Search purchases" className="grid size-8 shrink-0 place-items-center"><Search size={17}/></button>
+                <input aria-label="Search purchases" placeholder="Search purchases, supplier..." value={query} onChange={e => setQuery(e.target.value)} className="min-h-9 w-full min-w-0 bg-transparent text-xs outline-none placeholder:text-slate-600 dark:placeholder:text-[#b8c9e1]"/>
+              </div>
+              <select ref={supplierRef} aria-label="Filter supplier" value={filters.supplierId} onChange={e => updateFilter("supplierId",e.target.value)} className="min-h-9 max-w-[165px] rounded-lg border border-[color:var(--ph-border,#a7bad8)] bg-white/20 px-2 text-xs dark:bg-[#142237]">
+                <option value="">All suppliers</option>
+                {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+              <label className="flex min-h-9 items-center gap-1 rounded-lg border border-[color:var(--ph-border,#a7bad8)] bg-white/20 px-2 text-xs dark:bg-[#142237]">
+                <CalendarDays size={16}/><input type="date" aria-label="From date" title="Start date" value={filters.fromDate} onChange={e => updateFilter("fromDate",e.target.value)} className="w-[105px] bg-transparent dark:[color-scheme:dark]"/>
+                <span>–</span><input type="date" aria-label="To date" title="End date" value={filters.toDate} onChange={e => updateFilter("toDate",e.target.value)} className="w-[105px] bg-transparent dark:[color-scheme:dark]"/>
+              </label>
             </div>
-          )
-        ) : (
-          <div className="mt-4 w-full overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-xs">
-              <thead className="border-b border-neutral-200 text-neutral-500 dark:border-white/10">
-                <tr>
-                  <th className="px-2 py-3">
-                    Purchase
-                  </th>
+            {supplierError && <p className="text-xs text-amber-800 dark:text-amber-300">{supplierError}</p>}
+            <details className="text-[color:var(--ph-muted,#455775)] [&>summary]:flex [&>summary]:min-h-8 [&>summary]:w-fit [&>summary]:cursor-pointer [&>summary]:list-none [&>summary]:items-center [&>summary]:gap-2 [&>summary]:rounded-lg [&>summary]:border [&>summary]:border-[color:var(--ph-border,#a7bad8)] [&>summary]:bg-[color:var(--ph-field,#e6efff)] [&>summary]:px-2.5 [&>summary]:text-xs [&>summary::-webkit-details-marker]:hidden [&>summary]:after:content-['+'] [&[open]>summary]:after:content-['−']">
+              <summary><Filter size={15} /> Filters{hasFilters ? " (active)" : ""}</summary>
+              <div className="mt-2 grid grid-cols-2 gap-2 [&>label]:flex [&>label]:min-w-0 [&>label]:flex-col [&>label]:gap-1 [&>label]:text-[11px]">
+                <label>Purchase status
+                  <select className="block min-h-11 w-full min-w-0 rounded-lg border border-[color:var(--ph-border,#a7bad8)] bg-[color:var(--ph-field,#e6efff)] px-2.5 py-2 text-xs text-[color:var(--ph-ink,#101e37)] placeholder:text-[color:var(--ph-muted,#455775)] dark:[color-scheme:dark] [&>option]:bg-[color:var(--ph-card,#eff5ff)] [&>option]:text-[color:var(--ph-ink,#101e37)]" value={filters.status}
+                    onChange={event => updateFilter("status", event.target.value)}>
+                    <option value="">All status</option>
+                    {PURCHASE_STATUSES.map(status => <option key={status} value={status}>{status}</option>)}
+                  </select>
+                </label>
+                <label>Payment status
+                  <select className="block min-h-11 w-full min-w-0 rounded-lg border border-[color:var(--ph-border,#a7bad8)] bg-[color:var(--ph-field,#e6efff)] px-2.5 py-2 text-xs text-[color:var(--ph-ink,#101e37)] placeholder:text-[color:var(--ph-muted,#455775)] dark:[color-scheme:dark] [&>option]:bg-[color:var(--ph-card,#eff5ff)] [&>option]:text-[color:var(--ph-ink,#101e37)]" value={filters.paymentStatus}
+                    onChange={event => updateFilter("paymentStatus", event.target.value)}>
+                    <option value="">All payments</option>
+                    {PAYMENT_STATUSES.map(status => <option key={status} value={status}>{status}</option>)}
+                  </select>
+                </label>
 
-                  <th className="px-2 py-3">
-                    Supplier
-                  </th>
+              </div>
+            </details>
+          </form>
+          {hasFilters && <button type="button" onClick={resetFilters} className="w-fit text-xs font-medium text-blue-700 dark:text-blue-300"><X size={12} className="mr-1 inline"/>Reset filters</button>}
+          {hasFilters && <p className="text-xs leading-normal text-[color:var(--ph-muted,#455775)] wrap-anywhere">
+            {[filters.search, filters.status, filters.paymentStatus, filters.fromDate && `From ${filters.fromDate}`,
+              filters.toDate && `To ${filters.toDate}`].filter(Boolean).join(" · ")}
+          </p>}
 
-                  <th className="px-2 py-3 text-right">
-                    Total
-                  </th>
+          <ErrorBox message={filterError} />
+          <ErrorBox message={error} />
+          {deleteNotice && <div role="status" className="flex items-center justify-between gap-2 rounded-lg bg-emerald-500/10 px-3 py-2 text-[13px] text-[color:var(--ph-green,#08774d)] [&>button]:grid [&>button]:min-h-11 [&>button]:min-w-11 [&>button]:place-items-center">
+            {deleteNotice}
+            <button type="button" aria-label="ပိတ်ရန်" onClick={() => setDeleteNotice("")}><X size={16}/></button>
+          </div>}
 
-                  <th className="px-2 py-3 text-right">
-                    Paid
-                  </th>
+          {loading ? <Loading label="Loading purchases..." /> : (
+              <div className="w-full min-w-0 overflow-x-auto focus-visible:outline-2 focus-visible:outline-[color:var(--ph-link,#0649dc)]" tabIndex={0} role="region" aria-label="Purchase history table">
+                <table className="w-full min-w-[650px] border-collapse text-left text-[13px] sm:min-w-[640px] [&_th]:border-b [&_th]:border-[color:var(--ph-border,#a7bad8)] [&_th]:px-2 [&_th]:py-[11px] [&_th]:text-[11px] [&_th]:font-bold [&_th]:tracking-[.035em] [&_th]:whitespace-nowrap [&_th]:text-[color:var(--ph-muted,#455775)] [&_th]:uppercase [&_td]:border-b [&_td]:border-[color:var(--ph-border,#a7bad8)] [&_td]:px-2 [&_td]:py-[5px] [&_td]:align-middle [&_tr:hover_td]:bg-[color:var(--ph-hover,#cbdcf65c)]">
+                  <thead><tr>
+                    <th>Purchase ID</th><th>Supplier</th>
+                    <th className="text-right whitespace-nowrap">Total ({currency})</th>
+                    <th className="text-right whitespace-nowrap">Paid ({currency})</th>
+                    <th className="text-right whitespace-nowrap">Balance ({currency})</th>
+                    <th>Status</th><th>Action</th>
+                  </tr></thead>
+                  <tbody>
+                    {!rows.length && <tr><td colSpan={7}>
+                      {!error && !filterError && <div className="flex min-h-[255px] flex-col items-center justify-center gap-3 text-[color:var(--ph-muted,#455775)]">
+                        <ShoppingBag size={28}/>
+                        <p>ကိုက်ညီသော ဝယ်ယူစာရင်း မရှိပါ။</p>
+                        <Link href="/dashboard/purchases/new" className="inline-flex min-h-10 items-center gap-1 rounded-lg bg-[#0750ed] px-4 text-xs font-medium text-white"><Plus size={17}/> New purchase</Link>
+                      </div>}
+                    </td></tr>}
 
-                  <th className="px-2 py-3 text-right">
-                    Balance
-                  </th>
-
-                  <th className="px-2 py-3">
-                    Status
-                  </th>
-
-                  <th className="px-2 py-3 text-center">
-                    Action
-                  </th>
-                </tr>
-              </thead>
-
-              <tbody className="divide-y divide-neutral-100 dark:divide-white/5">
-                {rows.map((purchase) => (
-                  <tr
-                    key={purchase.id}
-                    className="hover:bg-neutral-500/5"
-                  >
-                    <td className="px-2 py-3">
-                      <span className="font-semibold text-blue-600 dark:text-blue-400">
-                        {purchase.purchaseNo ||
-                          `#${purchase.id}`}
-                      </span>
-
-                      <p className="mt-1 whitespace-nowrap text-[10px] text-neutral-500">
-                        {purchase.purchaseDate || "—"}
-                      </p>
-                    </td>
-
-                    <td className="max-w-40 px-2 py-3">
-                      <p className="break-words">
-                        {purchase.supplierNameSnapshot ||
-                          "—"}
-                      </p>
-                    </td>
-
-                    <td className="whitespace-nowrap px-2 py-3 text-right font-semibold tabular-nums">
-                      {displayAmount(
-                        purchase.grandTotal,
-                        purchase.currency
-                      )}
-                    </td>
-
-                    <td className="whitespace-nowrap px-2 py-3 text-right tabular-nums text-emerald-600 dark:text-emerald-400">
-                      {displayAmount(
-                        purchase.paidAmount,
-                        purchase.currency
-                      )}
-                    </td>
-
-                    <td className="whitespace-nowrap px-2 py-3 text-right tabular-nums text-amber-600 dark:text-amber-400">
-                      {displayAmount(
-                        purchase.outstandingAmount,
-                        purchase.currency
-                      )}
-                    </td>
-
-                    <td className="space-y-1 px-2 py-3">
-                      <div>
-                        <StatusBadge
-                          status={purchase.status}
-                        />
-                      </div>
-
-                      <div>
-                        <StatusBadge
-                          status={purchase.paymentStatus}
-                        />
-                      </div>
-                    </td>
-
-                    <td className="whitespace-nowrap px-2 py-3 text-center">
-                      <button
-                        type="button"
-                        title="View Purchase"
-                        aria-label={`View purchase ${purchase.id}`}
-                        onClick={() =>
-                          setSelectedId(purchase.id)
-                        }
-                        className="
-                          inline-grid size-11
-                          place-items-center
-                          rounded-lg
-                          bg-blue-500/10
-                          text-blue-600
-                          hover:bg-blue-500/20
-                          dark:text-blue-400
-                        "
-                      >
-                        {tab === "payments" ? (
-                          <Wallet size={18} />
-                        ) : (
-                          <Eye size={18} />
-                        )}
-                      </button>
-                      {purchase.status === "DRAFT" && (
-                        <button type="button" title="မူကြမ်း အပြီးဖျက်ရန်"
-                          aria-label={purchase.purchaseNo + " မူကြမ်း အပြီးဖျက်ရန်"}
-                          disabled={loading || !!deleteRow}
-                          onClick={() => { setDeleteNotice(""); setDeleteRow(purchase); }}
-                          className="ml-2 inline-grid size-11 place-items-center rounded-lg bg-red-500/10 text-red-600 hover:bg-red-500/20 disabled:opacity-40 dark:text-red-400">
-                          <Trash2 size={18} />
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    {rows.map(purchase => (
+                      <tr key={purchase.id}>
+                        <td>
+                          <button type="button" className="min-h-[34px] text-left font-semibold wrap-anywhere text-[color:var(--ph-link,#0649dc)] hover:underline dark:text-[#f0f4fc] dark:hover:text-[#73b5ff]"
+                            onClick={() => setSelectedId(purchase.id)}>
+                            {purchase.purchaseNo || `#${purchase.id}`}
+                          </button>
+                          <span className="block text-[10px] leading-normal whitespace-nowrap text-[color:var(--ph-muted,#455775)]">{purchase.purchaseDate || "—"}</span>
+                        </td>
+                        <td className="max-w-40 wrap-anywhere">{purchase.supplierNameSnapshot || "—"}</td>
+                        <td className="text-right whitespace-nowrap">{ledgerNumber(purchase.grandTotal, purchase.currency)}{purchase.currency !== currency ? " " + purchase.currency : ""}</td>
+                        <td className="text-right whitespace-nowrap">{ledgerNumber(purchase.paidAmount, purchase.currency)}{purchase.currency !== currency ? " " + purchase.currency : ""}</td>
+                        <td className="text-right whitespace-nowrap">
+                          <span className={(readAmount(purchase.outstandingAmount) ?? 0) > 0 ? "font-semibold text-[color:var(--ph-amber,#a45b12)]" : ""}>
+                            {ledgerNumber(purchase.outstandingAmount, purchase.currency)}{purchase.currency !== currency ? " " + purchase.currency : ""}
+                          </span>
+                        </td>
+                        <td><div className="flex flex-col items-start gap-[3px]">
+                          {purchase.status === "CONFIRMED" ?
+                            <span className={`rounded-md px-2 py-1 text-[11px] font-medium whitespace-nowrap ${purchase.paymentStatus === "PAID" ? "bg-[#d8efd0] text-[#205a32] dark:bg-[#204e3f] dark:text-[#d9f7e4]" : purchase.paymentStatus === "PARTIAL" ? "bg-[#c8ddfb] text-[#194786] dark:bg-[#24446c] dark:text-[#e2efff]" : "bg-[#f5e4bd] text-[#835011] dark:bg-[#5c482d] dark:text-[#ffe9ba]"}`}>{purchase.paymentStatus === "PAID" ? "Paid" : purchase.paymentStatus === "PARTIAL" ? "Partial" : "Outstanding"}</span>
+                            : <StatusBadge status={purchase.status}/>}
+                          {purchase.status !== "CONFIRMED" && <StatusBadge status={purchase.paymentStatus}/>}
+                        </div></td>
+                        <td><div className="flex justify-end gap-1">
+                          <button type="button" className="inline-flex size-11 items-center justify-center rounded-lg text-[color:var(--ph-link,#0649dc)] transition hover:bg-[color:var(--ph-active,#c6dafb)] active:scale-[.97]"
+                            title="View purchase" aria-label={`View purchase ${purchase.id}`}
+                            onClick={() => setSelectedId(purchase.id)}>
+                            {tab === "payments" ? <Wallet size={18}/> : <MoreHorizontal size={19}/>}
+                          </button>
+                          {purchase.status === "DRAFT" && (
+                            <button type="button" className="inline-flex size-11 items-center justify-center rounded-lg text-red-600 transition hover:bg-red-500/10 active:scale-[.97] dark:text-red-300"
+                              title="မူကြမ်း အပြီးဖျက်ရန်"
+                              aria-label={purchase.purchaseNo + " မူကြမ်း အပြီးဖျက်ရန်"}
+                              disabled={loading || !!deleteRow}
+                              onClick={() => { setDeleteNotice(""); setDeleteRow(purchase); }}>
+                              <Trash2 size={17}/>
+                            </button>
+                          )}
+                        </div></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button type="button" disabled={loading || page === 0} className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap transition active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-45 border-[color:var(--ph-border,#a7bad8)] bg-[color:var(--ph-field,#e6efff)] text-[color:var(--ph-ink,#101e37)] hover:bg-[color:var(--ph-active,#c6dafb)]"
+              onClick={() => setPage(value => Math.max(0, value - 1))}><ChevronLeft size={17}/> Previous</button>
+            <p className="text-xs leading-normal text-[color:var(--ph-muted,#455775)]">{pages ? `Page ${page + 1} / ${pages}` : "No records"}</p>
+            <button type="button" disabled={loading || page + 1 >= pages} className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap transition active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-45 border-[color:var(--ph-border,#a7bad8)] bg-[color:var(--ph-field,#e6efff)] text-[color:var(--ph-ink,#101e37)] hover:bg-[color:var(--ph-active,#c6dafb)]"
+              onClick={() => setPage(value => value + 1)}>Next <ChevronRight size={17}/></button>
           </div>
-        )}
+        </section>
 
-        {/* PAGINATION */}
-
-        <div className="mt-4 flex items-center justify-between gap-2">
-          <button
-            type="button"
-            disabled={loading || page === 0}
-            onClick={() =>
-              setPage(value => Math.max(0, value - 1))
-            }
-            className={button}
-          >
-            <ChevronLeft size={17} />
-
-            <span className="hidden sm:inline">
-              Previous
-            </span>
-          </button>
-
-          <p className="text-xs tabular-nums text-neutral-500">
-            Page {pages ? page + 1 : 0} / {pages}
-          </p>
-
-          <button
-            type="button"
-            disabled={
-              loading ||
-              page + 1 >= pages
-            }
-            onClick={() =>
-              setPage(value => value + 1)
-            }
-            className={button}
-          >
-            <span className="hidden sm:inline">
-              Next
-            </span>
-
-            <ChevronRight size={17} />
-          </button>
-        </div>
-      </section>
+        <aside className="grid min-w-0 grid-cols-1 gap-[15px] border-t border-[color:var(--ph-border,#a7bad8)] pt-4 sm:grid-cols-2 min-[1100px]:flex min-[1100px]:flex-col min-[1100px]:border-t-0 min-[1100px]:border-l min-[1100px]:pt-0 min-[1100px]:pl-[22px]">
+          <section className="flex min-w-0 flex-col gap-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-[Georgia,Times_New_Roman,serif] font-semibold tracking-tight text-[clamp(1.05rem,1.6vw,1.35rem)] leading-[1.3]">Binhlaig Glass Horizon</h2>
+                <p className="text-xs leading-normal text-[color:var(--ph-muted,#455775)]">Last 7 days · {currency}</p>
+              </div>
+            </div>
+            <ErrorBox message={chartWarning} />
+            {summaryLoading ? <Loading label="Loading chart..." /> :
+              chartValid ? <PurchaseHorizonChart data={series} currency={currency}
+                selectedDate={selectedDate} formatAmount={value => ledgerNumber(value, currency) + " " + currency}
+                onSelectDate={selectDate} /> :
+              <p className="text-xs leading-normal text-[color:var(--ph-muted,#455775)]">Weekly data မရရှိသေးပါ။</p>}
+          </section>
+          <section className="flex min-w-0 flex-col gap-2.5 border-t border-[color:var(--ph-border,#a7bad8)] pt-3 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-4 min-[1100px]:border-t min-[1100px]:border-l-0 min-[1100px]:pt-[15px] min-[1100px]:pl-0">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="font-[Georgia,Times_New_Roman,serif] font-semibold tracking-tight text-[clamp(1.05rem,1.6vw,1.35rem)] leading-[1.3]">Outstanding Supplier Bills</h2>
+                <p className="text-xs leading-normal text-[color:var(--ph-muted,#455775)]">Current page · unpaid balances</p>
+              </div>
+            </div>
+            {loading ? <Loading label="Loading bills..." /> :
+              error || filterError ? <p className="text-xs leading-normal text-[color:var(--ph-muted,#455775)]">စာရင်းရယူ၍ မရသေးပါ။</p> :
+              !outstandingRows.length ? <p className="text-xs leading-normal text-[color:var(--ph-muted,#455775)]">ဤစာမျက်နှာတွင် ပေးရန်ကျန်ငွေမရှိပါ။</p> :
+              outstandingRows.map(row => (
+                <button key={row.id} type="button" className="grid min-h-12 w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-[9px] border-b border-[color:var(--ph-border,#a7bad8)] px-[3px] py-[7px] text-left text-[13px] hover:bg-[color:var(--ph-hover,#cbdcf65c)]"
+                  onClick={() => setSelectedId(row.id)}>
+                  <span className="flex min-w-0 flex-col gap-0.5 wrap-anywhere">
+                    <span>{row.supplierNameSnapshot || "—"}</span>
+                    <span className="block text-[10px] leading-normal whitespace-nowrap text-[color:var(--ph-muted,#455775)]">{row.purchaseNo || `#${row.id}`}</span>
+                  </span>
+                  <span className="max-w-[145px] text-right font-semibold wrap-anywhere text-[color:var(--ph-amber,#a45b12)]">{displayAmount(row.outstandingAmount, row.currency)}</span>
+                  <ChevronRight size={16} />
+                </button>
+              ))}
+          </section>
+        </aside>
+      </div>
 
       {deleteRow && <DeleteDraftDialog row={deleteRow} close={deleted => {
         if (deleted) {
@@ -2349,23 +1769,10 @@ export default function PurchaseDashboard() {
         setReload(value => value + 1);
       }} />}
 
-      {/* PURCHASE DETAIL DIALOG */}
-
       {selectedId !== null && (
-        <PurchaseDialog
-          key={selectedId}
-          purchaseId={selectedId}
-          timezone={timezone}
-          onClose={() =>
-            setSelectedId(null)
-          }
-          onUpdated={() =>
-            setReload(value => value + 1)
-          }
-        />
+        <PurchaseDialog key={selectedId} purchaseId={selectedId} timezone={timezone}
+          onClose={() => setSelectedId(null)} onUpdated={() => setReload(value => value + 1)} />
       )}
-    </main>
+    </div>
   );
 }
-
-
