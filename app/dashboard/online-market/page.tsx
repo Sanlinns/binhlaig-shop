@@ -8,8 +8,12 @@ import OnlineMarketDashboard from "@/components/market-merchant/OnlineMarketDash
 
 type Query = Promise<{ q?: string | string[]; page?: string | string[] }>;
 
-function Notice({ message }: { message: string }) {
-  return <div className="mx-auto max-w-5xl p-6"><h1 className="text-2xl font-semibold">Online Market</h1><p role="status" className="mt-4 rounded-xl border border-amber-500/30 bg-amber-500/10 p-4">{message}</p></div>;
+function Notice({ message, loading = false }: { message: string; loading?: boolean }) {
+  return <section lang="my" className="mx-auto w-full min-w-0 max-w-[1840px] text-[#101e37] dark:text-[#f0f4fc]">
+    <h1 className="font-[Georgia,serif] text-[clamp(2rem,3.2vw,2.9rem)] font-semibold tracking-tight">Online Market</h1>
+    <p role={loading?"status":"alert"} className="mt-3 border-y border-[#a7bad8] py-4 text-sm text-[#455775] dark:border-[#40536f] dark:text-[#d2def0]">{message}</p>
+    {loading&&<div aria-hidden="true" className="space-y-4 py-4 motion-safe:animate-pulse"><div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{[0,1,2,3].map(i=><div key={i} className="h-20 rounded-lg bg-blue-500/10"/>)}</div><div className="grid gap-4 min-[1100px]:grid-cols-[minmax(0,1.72fr)_minmax(0,1fr)]"><div className="h-64 rounded-lg bg-blue-500/10"/><div className="h-64 rounded-lg bg-blue-500/10"/></div></div>}
+  </section>;
 }
 
 async function Content({ searchParams }: { searchParams: Query }) {
@@ -39,5 +43,5 @@ async function Content({ searchParams }: { searchParams: Query }) {
 }
 
 export default function Page({ searchParams }: { searchParams: Query }) {
-  return <Suspense fallback={<Notice message="Online Market အချက်အလက် ရယူနေပါသည်…" />}><Content searchParams={searchParams} /></Suspense>;
+  return <Suspense fallback={<Notice loading message="Online Market အချက်အလက် ရယူနေပါသည်…" />}><Content searchParams={searchParams} /></Suspense>;
 }
