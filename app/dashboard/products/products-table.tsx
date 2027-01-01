@@ -9,6 +9,8 @@ import {
   useTransition,
 } from "react";
 
+import { useMoneyFormatter } from "@/components/currency/CurrencyProvider";
+import { motion, useReducedMotion } from "motion/react";
 import { useRouter } from "next/navigation";
 
 import type {
@@ -16,6 +18,7 @@ import type {
 } from "@tanstack/react-table";
 
 import {
+  Package, PackageOpen, Boxes, Search, ChevronDown, ChevronLeft, ChevronRight, SlidersHorizontal, ArrowUpDown,
   Pencil,
   Trash2,
   Eye,
@@ -82,6 +85,7 @@ export default function ProductsTable({
 }: Props) {
 
   const router = useRouter();
+  const { formatMoney } = useMoneyFormatter();
 
   const [editing,setEditing] = useState<ProductRow | null>(null);
   /* VIEW DIALOG */
@@ -411,7 +415,7 @@ export default function ProductsTable({
           {
             accessorKey: "barcode",
 
-            header: "Barcode",
+            header: "ဘားကုဒ်",
 
             cell: ({
               row,
@@ -623,7 +627,7 @@ export default function ProductsTable({
               `${row.original.name} အသေးစိတ်ကြည့်ရန်`
             }
 
-            title="View Product"
+            title="ပစ္စည်းအသေးစိတ်ကြည့်ရန်"
 
             className="
               inline-flex min-h-9
@@ -650,17 +654,17 @@ export default function ProductsTable({
             <Eye size={15} />
 
             <span className="hidden sm:inline">
-              View
+              ကြည့်ရန်
             </span>
 
           </button>
 
           {!importAction && (
-            <button type="button" title="Edit Product" aria-label={row.original.name+" ပြင်ရန်"}
+            <button type="button" title="ပစ္စည်းပြင်ရန်" aria-label={row.original.name+" ပြင်ရန်"}
               onClick={() => {setActionSuccess(""); setEditing(row.original);}}
               className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border border-amber-300 px-2.5 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-50 dark:border-amber-800 dark:text-amber-300 dark:hover:bg-amber-950">
               <Pencil size={15} />
-              <span className="hidden sm:inline">Edit</span>
+              <span className="hidden sm:inline">ပြင်ရန်</span>
             </button>
           )}
 
@@ -703,7 +707,7 @@ export default function ProductsTable({
             <button
               type="button"
 
-              title="Delete Product"
+              title="ပစ္စည်းဖျက်ရန်"
 
               aria-label={
                 `${row.original.name} ဖျက်သိမ်းရန်`
@@ -746,7 +750,7 @@ export default function ProductsTable({
               <Trash2 size={16} />
 
               <span className="hidden xl:inline">
-                Delete
+                ဖျက်ရန်
               </span>
 
             </button>
@@ -764,7 +768,7 @@ export default function ProductsTable({
   return (
 
     <div
-      className="
+      className={importAction ? `
         min-w-0
 
         [&_[data-slot=data-table]>div:last-child>p]:hidden
@@ -803,7 +807,7 @@ export default function ProductsTable({
 
         [&_details>div]:bg-white
         dark:[&_details>div]:bg-neutral-900
-      "
+      ` : "min-w-0"}
     >
 
       {/* =================================
@@ -846,7 +850,7 @@ export default function ProductsTable({
           <button
             type="button"
 
-            aria-label="Dismiss notification"
+            aria-label="အသိပေးချက်ပိတ်ရန်"
 
             onClick={() =>
               setActionSuccess("")
@@ -867,7 +871,7 @@ export default function ProductsTable({
           DATA TABLE
       ================================= */}
 
-      <DataTable
+      {importAction ? <DataTable
 
         data={visibleRows}
 
@@ -879,26 +883,9 @@ export default function ProductsTable({
 
         searchKey="name"
 
-        searchPlaceholder={
-          importAction
-
-            ? "အမည်၊ ကုဒ် သို့မဟုတ် အမျိုးအစားဖြင့် ရှာရန်"
-
-            : "အမည်၊ ကုဒ်၊ Barcode သို့မဟုတ် အမျိုးအစား"
-        }
-
-        emptyMessage={
-          visibleRows.length
-
-            ? "ကိုက်ညီသော ပစ္စည်း မတွေ့ပါ။"
-
-            : importAction
-
-              ? "Office Report ပစ္စည်း မရှိသေးပါ။"
-
-              : "ဆိုင်ပစ္စည်း မရှိသေးပါ။"
-        }
-      />
+        searchPlaceholder="အမည်၊ ကုဒ် သို့မဟုတ် အမျိုးအစားဖြင့် ရှာရန်"
+        emptyMessage={visibleRows.length ? "ကိုက်ညီသော ပစ္စည်း မတွေ့ပါ။" : "Office Report ပစ္စည်း မရှိသေးပါ။"}
+      /> : <ShopInventory rows={visibleRows} onView={openView} onEdit={row => {setActionSuccess(""); setEditing(row);}} onDelete={openDelete} deleting={deletingProduct !== null}/>}
 
       {/* =================================
           OFFICE REPORT IMPORT DIALOG
@@ -935,16 +922,16 @@ export default function ProductsTable({
             overflow-y-auto
             rounded-2xl
 
-            border border-neutral-200
+            border border-[#a4b7d7]
 
-            bg-white p-5
+            bg-[#eff5ff] p-5
             text-neutral-950
 
             shadow-xl
             backdrop:bg-slate-950/50
 
             dark:border-white/10
-            dark:bg-neutral-900
+            dark:bg-[#142237]
             dark:text-white
           "
         >
@@ -1072,7 +1059,7 @@ export default function ProductsTable({
 
                   {
                     key: "barcode",
-                    label: "Barcode (ထည့်လိုပါက)",
+                    label: "ဘားကုဒ် (ထည့်လိုပါက)",
                     value: "",
                     max: 120,
                   },
@@ -1205,7 +1192,7 @@ export default function ProductsTable({
                 >
                   {pending
                     ? "သိမ်းနေပါသည်…"
-                    : "Save"}
+                    : "သိမ်းမည်"}
                 </button>
 
               </div>
@@ -1237,16 +1224,16 @@ export default function ProductsTable({
           overflow-y-auto
           rounded-2xl
 
-          border border-neutral-200
+          border border-[#a4b7d7]
 
-          bg-white p-5
+          bg-[#eff5ff] p-5
           text-neutral-950
 
           shadow-xl
           backdrop:bg-slate-950/50
 
           dark:border-white/10
-          dark:bg-neutral-900
+          dark:bg-[#142237]
           dark:text-white
         "
       >
@@ -1320,7 +1307,7 @@ export default function ProductsTable({
                 ? [
 
                     [
-                      "Barcode",
+                      "ဘားကုဒ်",
                       view.barcode || "—",
                     ],
 
@@ -1333,8 +1320,7 @@ export default function ProductsTable({
 
                 Number.isFinite(view.price)
 
-                  ? number.format(view.price) +
-                    " ကျပ်"
+                  ? (importAction ? number.format(view.price) + " ကျပ်" : formatMoney(view.price))
 
                   : "—",
               ],
@@ -1442,8 +1428,8 @@ function EditProduct({ row, close, saved }: {
   };
   const fields = [
     ["product_name","ကုန်ပစ္စည်းအမည်"],
-    ["sku","SKU"],
-    ["barcode","Barcode"],
+    ["sku","ပစ္စည်းကုဒ်"],
+    ["barcode","ဘားကုဒ်"],
     ["category","အမျိုးအစား"],
     ["product_price","ရောင်းစျေး"],
   ] as const;
@@ -1487,7 +1473,7 @@ function EditProduct({ row, close, saved }: {
   return (
     <dialog ref={ref} aria-labelledby="edit-product-title"
       onCancel={e => { e.preventDefault(); if (!saving.current) close(); }}
-      className="fixed inset-0 m-auto max-h-[92dvh] w-[min(94vw,540px)] overflow-y-auto rounded-2xl bg-white p-5 text-neutral-900 shadow-xl backdrop:bg-black/55 dark:bg-neutral-950 dark:text-white">
+      className="fixed inset-0 m-auto max-h-[92dvh] w-[min(94vw,540px)] overflow-y-auto rounded-2xl border border-[#a4b7d7] bg-[#eff5ff] p-5 text-neutral-900 shadow-xl backdrop:bg-black/55 dark:border-[#40536f] dark:bg-[#142237] dark:text-white">
       <form onSubmit={e => { e.preventDefault(); void save(e.currentTarget); }}>
         <header className="mb-4 flex items-center justify-between gap-3">
           <h2 id="edit-product-title" className="text-lg font-semibold">ကုန်ပစ္စည်း ပြင်ဆင်ရန်</h2>
@@ -1506,7 +1492,7 @@ function EditProduct({ row, close, saved }: {
             </label>
           ))}
         </fieldset>
-        <p className="mt-4 text-sm text-neutral-500 dark:text-neutral-400">လက်ကျန် {number.format(row.stock)} {row.unit} · လက်ကျန်ပြင်ရန် Inventory ကို သုံးပါ။</p>
+        <p className="mt-4 text-sm text-neutral-500 dark:text-neutral-400">လက်ကျန် {number.format(row.stock)} {row.unit} · လက်ကျန်ပြင်ရန် ကုန်လက်ကျန်စာရင်းကို သုံးပါ။</p>
         {problem && <p role="alert" className="mt-4 text-sm text-red-600 dark:text-red-300">{problem}</p>}
         <footer className="mt-5 flex justify-end gap-3">
           <button disabled={busy} type="button" onClick={close} className="min-h-11 rounded-lg border px-4">မလုပ်တော့ပါ</button>
@@ -1515,4 +1501,208 @@ function EditProduct({ row, close, saved }: {
       </form>
     </dialog>
   );
+}
+
+// Stock metrics count product types, not quantities of incompatible units.
+type StockFilter = "all" | "healthy" | "low" | "empty" | "unknown";
+type InventoryColumn = "name" | "category" | "barcode" | "price" | "stock";
+type InventorySort = { key: "name" | "price" | "stock"; direction: "asc" | "desc" };
+const inventoryColumns: {key: InventoryColumn; label: string}[] = [
+  {key:"name",label:"ပစ္စည်းအမည်"},
+  {key:"category",label:"အမျိုးအစား / ယူနစ်"},
+  {key:"barcode",label:"ဘားကုဒ်"},
+  {key:"price",label:"ရောင်းဈေး"},
+  {key:"stock",label:"လက်ကျန်"},
+];
+const categoryLabel = (value: string) => {
+  const labels: Record<string, string> = {
+    FOOD:"စားသောက်ကုန်", VEGETABLE:"ဟင်းသီးဟင်းရွက်", FRESH_FRUIT:"သစ်သီး",
+    MEAT:"အသား", FISH:"ငါး", DRINK:"အချိုရည်", SNACK:"မုန့်",
+    HOUSEHOLD:"အိမ်သုံးပစ္စည်း", BARCODE_PRODUCT:"ဘားကုဒ်ပစ္စည်း", OTHER:"အခြား",
+  };
+  return value ? (Object.hasOwn(labels,value)?labels[value]:value) : "မသတ်မှတ်ရသေး";
+};
+const stockKind = (row: ProductRow): Exclude<StockFilter,"all"> =>
+  !Number.isFinite(row.stock) ? "unknown" : row.stock <= 0 ? "empty" : row.stock <= lowStockLimit ? "low" : "healthy";
+const stockText: Record<Exclude<StockFilter,"all">, string> = {
+  healthy:"လက်ကျန်ရှိ", low:"လက်ကျန်နည်း", empty:"လက်ကျန်ကုန်", unknown:"မသိရသေး",
+};
+const stockColors: Record<Exclude<StockFilter,"all">, string> = {
+  healthy:"bg-[#d8efd0] text-[#205a32] dark:bg-[#204e3f] dark:text-[#d9f7e4]",
+  low:"bg-[#f5e4bd] text-[#835011] dark:bg-[#5c482d] dark:text-[#ffe9ba]",
+  empty:"bg-red-100 text-red-800 dark:bg-[#502839] dark:text-red-200",
+  unknown:"bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-100",
+};
+const field = "min-h-11 rounded-lg border border-[#a4b7d7] bg-white/25 px-3 text-xs leading-relaxed outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-[#40536f] dark:bg-[#142237] dark:[color-scheme:dark]";
+const iconAction = "grid size-11 shrink-0 place-items-center rounded-lg transition hover:bg-white/55 focus-visible:outline-2 focus-visible:outline-blue-500 active:scale-95 dark:hover:bg-[#203757] disabled:opacity-40";
+const line = "border-[#a4b7d7]/80 dark:border-[#40536f]";
+const muted = "text-[#455775] dark:text-[#b8c9e1]";
+
+function ShopInventory({rows,onView,onEdit,onDelete,deleting}: {
+  rows: ProductRow[];
+  onView: (row: ProductRow)=>void;
+  onEdit: (row: ProductRow)=>void;
+  onDelete: (row: ProductRow)=>void;
+  deleting: boolean;
+}) {
+  const { formatMoney } = useMoneyFormatter();
+  const reduced = useReducedMotion();
+  const [query,setQuery] = useState("");
+  const [category,setCategory] = useState<string | null>(null);
+  const [stock,setStock] = useState<StockFilter>("all");
+  const [sort,setSort] = useState<InventorySort>({key:"name",direction:"asc"});
+  const [page,setPage] = useState(0);
+  const [size,setSize] = useState(10);
+  const [hidden,setHidden] = useState<InventoryColumn[]>([]);
+  const counts = useMemo(() => {
+    const values = {all: rows.length, healthy:0, low:0, empty:0, unknown:0};
+    for (const row of rows) values[stockKind(row)]++;
+    return values;
+  }, [rows]);
+  const categories = useMemo(() => {
+    const grouped = new Map<string,number>();
+    for (const row of rows) {
+      const key = row.category;
+      grouped.set(key,(grouped.get(key) ?? 0)+1);
+    }
+    return [...grouped.entries()].sort((a,b)=>b[1]-a[1] || a[0].localeCompare(b[0]));
+  },[rows]);
+  const filtered = useMemo(() => {
+    const q = query.trim().toLocaleLowerCase();
+    return rows.filter(row =>
+      (category === null || row.category === category) &&
+      (stock === "all" || stockKind(row) === stock) &&
+      (!q || [row.name,row.code,row.barcode,row.category,categoryLabel(row.category),row.unit]
+        .some(value => String(value ?? "").toLocaleLowerCase().includes(q)))
+    ).sort((a,b)=>{
+      const key = sort.key;
+      let delta: number;
+      if (key === "name") delta = a.name.localeCompare(b.name,"my");
+      else {
+        const av = a[key], bv = b[key];
+        if (!Number.isFinite(av)) return Number.isFinite(bv) ? 1 : 0;
+        if (!Number.isFinite(bv)) return -1;
+        delta = av-bv;
+      }
+      return (sort.direction === "asc" ? delta : -delta) || a.id.localeCompare(b.id);
+    });
+  },[rows,category,stock,query,sort]);
+  const totalPages = Math.max(1,Math.ceil(filtered.length/size));
+  const activePage = Math.min(page,totalPages-1);
+  const current = filtered.slice(activePage*size,(activePage+1)*size);
+  const columns = inventoryColumns.filter(item=>!hidden.includes(item.key));
+  const metrics = [
+    {id:"all" as const,label:"ပစ္စည်းစုစုပေါင်း",value:counts.all,color:"",dot:"bg-blue-500"},
+    {id:"healthy" as const,label:"လက်ကျန်ရှိ",value:counts.healthy,color:"text-emerald-800 dark:text-emerald-300",dot:"bg-emerald-500"},
+    {id:"low" as const,label:"လက်ကျန်နည်း",value:counts.low,color:"text-[#a45b12] dark:text-[#f5a746]",dot:"bg-amber-500"},
+    {id:"empty" as const,label:"လက်ကျန်ကုန်",value:counts.empty,color:"text-red-700 dark:text-red-300",dot:"bg-red-500"},
+  ];
+  const stockFilter = (value:StockFilter)=>{setStock(value);setPage(0);};
+  const categoryFilter = (value:string|null)=>{setCategory(value);setPage(0);};
+  const reset = ()=>{setQuery("");setCategory(null);setStock("all");setPage(0);};
+  function sortBy(key:InventorySort["key"]) {
+    setPage(0);
+    setSort(previous=>({key,direction:previous.key===key && previous.direction==="asc"?"desc":"asc"}));
+  }
+  function cell(row:ProductRow,key:InventoryColumn) {
+    if(key==="name") return <div className="min-w-[115px] max-w-[260px]">
+      <button type="button" onClick={()=>onView(row)} className="text-left font-semibold leading-relaxed break-words hover:underline dark:hover:text-blue-300">{row.name}</button>
+      <p className={"mt-1 text-[11px] break-all "+muted}>{row.code || "—"}</p>
+    </div>;
+    if(key==="category") return <div className="min-w-[100px] max-w-[180px] leading-relaxed break-words"><p>{categoryLabel(row.category)}</p><p className={"mt-1 text-[11px] "+muted}>{row.unit || "ယူနစ်မသတ်မှတ်ရသေး"}</p></div>;
+    if(key==="barcode") return <span className={"text-xs whitespace-nowrap "+muted}>{row.barcode || "—"}</span>;
+    if(key==="price") return <span className="font-semibold whitespace-nowrap text-[#124ea6] dark:text-[#a6ceff]">{formatMoney(row.price)}</span>;
+    return <div className="grid justify-items-end gap-1"><span className="font-semibold whitespace-nowrap">{Number.isFinite(row.stock)?number.format(row.stock):"—"}</span><span className={"rounded-md px-2 py-1 text-[10px] font-medium leading-relaxed whitespace-nowrap "+stockColors[stockKind(row)]}>{stockText[stockKind(row)]}</span></div>;
+  }
+  return <div className="min-w-0 tabular-nums">
+    <section aria-label="ကုန်လက်ကျန် အနှစ်ချုပ်" className={"grid grid-cols-2 border-y sm:grid-cols-4 "+line}>
+      {metrics.map((metric,index)=><button key={metric.id} type="button" aria-pressed={stock===metric.id} onClick={()=>stockFilter(metric.id)}
+        className={"relative min-w-0 px-4 py-5 text-left transition hover:bg-white/35 focus-visible:outline-2 focus-visible:outline-blue-500 sm:px-[clamp(14px,2.5vw,38px)] dark:hover:bg-[#203757]/50 "+(index%2?"border-l ":"")+(index>1?"border-t sm:border-t-0 ":"")+(index>0?"sm:border-l ":"")+line}>
+        <span className={"flex items-center gap-2 text-xs font-semibold leading-relaxed "+muted}><span className={"size-2 rounded-full "+metric.dot}/>{metric.label}</span>
+        <span className={"mt-2 block font-[Georgia,serif] text-[clamp(2rem,3.2vw,3.1rem)] leading-tight font-medium "+metric.color}>{number.format(metric.value)}</span>
+        {stock===metric.id && <motion.span layoutId="binhlaig-inventory-selected-summary" className="absolute inset-x-0 bottom-0 h-[3px] rounded-t bg-[#0750ed] dark:bg-[#77b9ff]" transition={reduced?{duration:0}:{type:"spring",stiffness:425,damping:36}}/>}
+      </button>)}
+    </section>
+    <div className="mt-6 grid min-w-0 items-start gap-6 min-[1200px]:grid-cols-[minmax(0,1fr)_minmax(260px,0.32fr)]">
+      <section className="min-w-0">
+        <div className="mb-4 flex flex-wrap items-center gap-2">
+          <h2 className="mr-auto text-xl font-semibold leading-relaxed">ဆိုင်ပစ္စည်းစာရင်း</h2>
+          <span className={"text-xs "+muted} role="status">{number.format(filtered.length)} / {number.format(rows.length)} မျိုး</span>
+        </div>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <label className={"flex min-w-[180px] flex-1 items-center gap-2 "+field}>
+            <Search size={18} className="shrink-0"/>
+            <input aria-label="ကုန်ပစ္စည်းရှာရန်" value={query} onChange={e=>{setQuery(e.target.value);setPage(0);}} placeholder="အမည်၊ ကုဒ်၊ ဘားကုဒ် ရှာရန်" className="min-w-0 flex-1 bg-transparent py-2 outline-none placeholder:text-slate-600 dark:placeholder:text-[#b8c9e1]"/>
+            {query && <button type="button" aria-label="ရှာဖွေမှုရှင်းရန်" onClick={()=>{setQuery("");setPage(0);}} className="grid size-8 shrink-0 place-items-center"><X size={15}/></button>}
+          </label>
+          <select aria-label="အမျိုးအစားရွေးရန်" className={field+" max-w-[190px]"} value={category===null?"all":"cat:"+category} onChange={e=>categoryFilter(e.target.value==="all"?null:e.target.value.slice(4))}>
+            <option value="all">အမျိုးအစားအားလုံး</option>
+            {categories.map(([key])=><option key={key} value={"cat:"+key}>{categoryLabel(key)}</option>)}
+          </select>
+          <select aria-label="လက်ကျန်အခြေအနေ" className={field} value={stock} onChange={e=>stockFilter(e.target.value as StockFilter)}>
+            <option value="all">လက်ကျန်အားလုံး</option>
+            <option value="healthy">လက်ကျန်ရှိ</option><option value="low">လက်ကျန်နည်း</option><option value="empty">လက်ကျန်ကုန်</option>
+            {counts.unknown>0 && <option value="unknown">မသိရသေး</option>}
+          </select>
+          <details className="relative z-20">
+            <summary className={field+" flex cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden"}><SlidersHorizontal size={16}/> ကော်လံများ</summary>
+            <div className={"absolute right-0 z-20 mt-2 grid min-w-48 gap-2 rounded-lg border bg-[#eff5ff] p-3 shadow-lg dark:bg-[#142237] "+line}>
+              {inventoryColumns.filter(item=>item.key!=="name").map(item=><label key={item.key} className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" checked={!hidden.includes(item.key)} onChange={e=>setHidden(prev=>e.target.checked?prev.filter(k=>k!==item.key):[...prev,item.key])} className="size-4 accent-blue-600"/>{item.label}</label>)}
+            </div>
+          </details>
+          {(query||category!==null||stock!=="all") && <button type="button" onClick={reset} className="min-h-11 px-2 text-xs font-semibold text-blue-800 hover:underline dark:text-blue-300">စစ်ထုတ်မှုရှင်းရန်</button>}
+        </div>
+        <div className="min-w-0 overflow-x-auto focus-visible:outline-2 focus-visible:outline-blue-500" role="region" aria-label="ကုန်ပစ္စည်းဇယား" tabIndex={0}>
+          <table className="w-full border-collapse text-left text-[13px]">
+            <thead><tr className={"border-y "+line}>
+              {columns.map(({key,label})=>{
+                const sortable=key==="name"||key==="price"||key==="stock";
+                return <th key={key} scope="col" aria-sort={sortable && sort.key===key?(sort.direction==="asc"?"ascending":"descending"):sortable?"none":undefined} className={"px-2 py-3 text-xs font-semibold whitespace-nowrap "+muted+(key==="stock"||key==="price"?" text-right":"")}>
+                  {sortable?<button type="button" onClick={()=>sortBy(key)} className="inline-flex items-center gap-1.5 leading-relaxed">{label}{sort.key===key?<ChevronDown size={14} className={sort.direction==="asc"?"rotate-180":""}/>:<ArrowUpDown size={13} className="opacity-45"/>}</button>:label}
+                </th>;
+              })}
+              <th scope="col" className={"px-2 py-3 text-right text-xs font-semibold whitespace-nowrap "+muted}>လုပ်ဆောင်ရန်</th>
+            </tr></thead>
+            <tbody>
+              {current.map(row=><tr key={row.id} className={"border-b transition hover:bg-white/30 dark:hover:bg-[#203757]/55 "+line}>
+                {columns.map(({key})=><td key={key} className={"px-2 py-2.5 align-middle "+(key==="price"||key==="stock"?"text-right":"")}>{cell(row,key)}</td>)}
+                <td className="px-1 py-2"><div className="flex justify-end gap-0.5">
+                  <button type="button" className={iconAction+" text-blue-700 dark:text-blue-300"} title="ကြည့်ရန်" aria-label={row.name+" ကြည့်ရန်"} onClick={()=>onView(row)}><Eye size={17}/></button>
+                  <button type="button" className={iconAction+" text-amber-800 dark:text-amber-300"} title="ပြင်ရန်" aria-label={row.name+" ပြင်ရန်"} onClick={()=>onEdit(row)}><Pencil size={17}/></button>
+                  <button type="button" className={iconAction+" text-red-600 dark:text-red-300"} title="ဖျက်ရန်" aria-label={row.name+" ဖျက်ရန်"} disabled={deleting} onClick={()=>onDelete(row)}><Trash2 size={17}/></button>
+                </div></td>
+              </tr>)}
+              {!current.length && <tr><td colSpan={columns.length+1} className={"border-b "+line}><div className={"flex min-h-52 flex-col items-center justify-center gap-3 "+muted}><PackageOpen size={30}/><p>{rows.length?"ကိုက်ညီသောပစ္စည်း မတွေ့ပါ။":"ပစ္စည်းစာရင်း မရှိသေးပါ။"}</p>{rows.length>0&&<button type="button" onClick={reset} className="text-sm font-semibold text-blue-700 dark:text-blue-300">စစ်ထုတ်မှုရှင်းရန်</button>}</div></td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <label className={"flex items-center gap-2 text-xs "+muted}>တစ်မျက်နှာလျှင်<select aria-label="တစ်မျက်နှာရှိ ပစ္စည်းအရေအတွက်" className={field} value={size} onChange={e=>{setSize(Number(e.target.value));setPage(0);}}>{[10,20,40].map(n=><option key={n}>{n}</option>)}</select></label>
+          <p className={"text-xs "+muted}>{filtered.length?(activePage*size+1)+"–"+Math.min((activePage+1)*size,filtered.length)+" / "+filtered.length:"စာရင်းမရှိပါ"}</p>
+          <div className="flex items-center gap-1"><button type="button" aria-label="ယခင်စာမျက်နှာ" disabled={activePage===0} className={iconAction+" border "+line} onClick={()=>setPage(activePage-1)}><ChevronLeft size={18}/></button><span className="px-2 text-xs whitespace-nowrap">{activePage+1} / {totalPages}</span><button type="button" aria-label="နောက်စာမျက်နှာ" disabled={activePage+1>=totalPages} className={iconAction+" border "+line} onClick={()=>setPage(activePage+1)}><ChevronRight size={18}/></button></div>
+        </div>
+      </section>
+      <aside className={"grid min-w-0 gap-5 border-t pt-5 sm:grid-cols-2 min-[1200px]:grid-cols-1 min-[1200px]:border-t-0 min-[1200px]:border-l min-[1200px]:pl-5 min-[1200px]:pt-0 "+line}>
+        <section>
+          <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold"><Boxes size={19}/> လက်ကျန် အခြေအနေ</h2>
+          <div role="img" aria-label={metrics.slice(1).map(m=>m.label+" "+m.value).join("၊ ")+(counts.unknown?"၊ မသိရသေး "+counts.unknown:"")} className="flex h-3 overflow-hidden rounded-full bg-[#bdcfe9] dark:bg-[#20344d]">
+            {(["healthy","low","empty","unknown"] as const).map((k,i)=><motion.div key={k} initial={reduced?false:{width:0}} animate={{width:(rows.length?counts[k]/rows.length*100:0)+"%"}} transition={reduced?{duration:0}:{duration:.55}} className={["bg-[#4da77c]","bg-[#e4aa4d]","bg-[#d46679]","bg-slate-500"][i]}/>)}
+          </div>
+          <div className="mt-3">
+            {(["healthy","low","empty","unknown"] as const).filter(k=>k!=="unknown"||counts.unknown>0).map(k=><button key={k} type="button" onClick={()=>stockFilter(k)} aria-pressed={stock===k} className={"flex min-h-11 w-full items-center justify-between gap-3 border-b text-left text-xs hover:bg-white/30 dark:hover:bg-[#203757]/50 "+line}><span className={"rounded-md px-2 py-1 "+stockColors[k]}>{stockText[k]}</span><strong>{number.format(counts[k])} မျိုး</strong></button>)}
+          </div>
+          <p className={"mt-3 text-[11px] leading-relaxed "+muted}>လက်ကျန်နည်း — မူလစနစ်အတိုင်း လက်ကျန် 5 ယူနစ်နှင့်အောက်</p>
+        </section>
+        <section className={"border-t pt-4 sm:border-t-0 min-[1200px]:border-t "+line}>
+          <h2 className="mb-2 flex items-center gap-2 text-lg font-semibold"><Package size={19}/> အမျိုးအစားအလိုက်</h2>
+          {!categories.length&&<p className={"text-sm "+muted}>အမျိုးအစား မရှိသေးပါ။</p>}
+          {categories.slice(0,6).map(([key,count])=><button key={key} type="button" onClick={()=>categoryFilter(category===key?null:key)} aria-pressed={category===key} className={"block w-full rounded-md border-b py-3 text-left hover:bg-white/30 dark:hover:bg-[#203757]/50 "+line}>
+            <span className="flex justify-between gap-2 text-xs leading-relaxed"><span className="break-words">{categoryLabel(key)}</span><span className="shrink-0 font-semibold">{count} မျိုး</span></span>
+            <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-[#bdcfe9] dark:bg-[#20344d]"><motion.span initial={reduced?false:{width:0}} animate={{width:(count/Math.max(rows.length,1)*100)+"%"}} transition={reduced?{duration:0}:{duration:.6}} className="block h-full rounded-full bg-linear-to-r from-[#669df0] to-[#a58ce8] dark:from-[#458cf6] dark:to-[#a386ff]"/></span>
+          </button>)}
+          {categories.length>6 && <p className={"mt-3 text-[11px] leading-relaxed "+muted}>အမျိုးအစားအားလုံးကို အပေါ်ရှိ ရွေးချယ်မှုမှ ကြည့်နိုင်ပါသည်။</p>}
+        </section>
+      </aside>
+    </div>
+  </div>;
 }

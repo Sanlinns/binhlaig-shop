@@ -35,12 +35,8 @@ type Props = {
   }>;
 };
 
-const panel =
-  "rounded-xl bg-linear-to-br from-blue-50/70 " +
-  "via-white to-neutral-100/20 p-4 shadow-lg " +
-  "ring-1 ring-black/5 sm:p-6 " +
-  "dark:from-blue-950/40 dark:via-neutral-950 " +
-  "dark:to-neutral-800/20 dark:ring-white/10";
+const secondary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-[#a4b7d7] bg-white/25 px-3 text-sm font-semibold transition hover:bg-white/60 dark:border-[#40536f] dark:bg-[#142237]/75 dark:hover:bg-[#203757]";
+const primary = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-[#0750ed] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#003ac5] dark:bg-linear-to-b dark:from-[#2378ff] dark:to-[#0750e8] dark:shadow-[0_4px_16px_#0750ed35] active:scale-[.98]";
 
 async function loadShopProducts(
   token: string
@@ -138,92 +134,36 @@ async function ShopProductsContent({
   const result = await loadShopProducts(token);
 
   return (
-    <div className="w-full min-w-0 space-y-4 p-4 text-neutral-950 sm:p-6 lg:px-8 dark:text-neutral-50">
-
-      {/* Page header */}
-      <section className={panel}>
-        <div className="flex flex-wrap items-center justify-between gap-4">
-
-          <div>
-            <p className="text-xs text-neutral-500">
-              Binhlaig Shop / Inventory
-            </p>
-
-            <h1 className="mt-1 text-xl font-semibold">
-              ဆိုင်ကုန်ပစ္စည်း
-            </h1>
-
-            {Array.isArray(result) && (
-              <p className="mt-2 text-sm text-blue-800 dark:text-blue-200">
-                ပစ္စည်း {result.length} မျိုး
-              </p>
-            )}
-          </div>
-
-          {/* Product actions */}
-          <div className="flex flex-wrap items-center gap-2">
-            <Link href="/dashboard/products/barcodes" className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-blue-500/10 px-4 text-sm font-semibold text-blue-600 hover:bg-blue-500/20 dark:text-blue-300">
-              <Barcode size={18} /> Barcode Labels
-            </Link>
-
-            <Link
-              href="/dashboard/products/create"
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 text-sm font-semibold text-white transition-colors hover:bg-blue-700"
-            >
-              <Plus size={18} />
-              Create Product
-            </Link>
-
-            <Link
-              href="/dashboard/product-shop"
-              className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-neutral-100 px-4 text-sm font-semibold transition-colors hover:bg-neutral-200 dark:bg-white/10 dark:hover:bg-white/15"
-            >
-              <FileSpreadsheet size={17} />
-
-              Office Report မှ စာရင်းသွင်းရန်
-            </Link>
-
-          </div>
+    <div lang="my" className="mx-auto w-full min-w-0 max-w-[1840px] text-[#101e37] dark:text-[#f0f4fc]">
+      <header className="flex flex-wrap items-center justify-between gap-4 pb-5">
+        <h1 className="font-[Georgia,serif] text-[clamp(1.8rem,3vw,2.8rem)] font-semibold leading-normal tracking-tight">
+          ဆိုင်ကုန်ပစ္စည်း
+        </h1>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/dashboard/products/barcodes" className={secondary}>
+            <Barcode size={18}/> ဘားကုဒ်ပုံနှိပ်ရန်
+          </Link>
+          <Link href="/dashboard/product-shop" className={secondary}>
+            <FileSpreadsheet size={17}/> ပြင်ပစာရင်းမှ သွင်းရန်
+          </Link>
+          <Link href="/dashboard/products/create" className={primary}>
+            <Plus size={20}/> ပစ္စည်းအသစ်ထည့်ရန်
+          </Link>
         </div>
+      </header>
 
-        {/* Success notification */}
-        {(imported === "1" || created === "1") && (
-          <div
-            role="status"
-            className="mt-4 flex items-center gap-2 rounded-lg bg-emerald-500/10 p-3 text-sm text-emerald-800 dark:text-emerald-300"
-          >
-            <CheckCircle2 size={18} />
+      {(imported === "1" || created === "1") && (
+        <div role="status" className="mb-4 flex items-center gap-2 rounded-lg border border-emerald-500/20 bg-emerald-500/10 p-3 text-sm text-emerald-800 dark:text-emerald-300">
+          <CheckCircle2 size={18} className="shrink-0"/>
+          {created === "1" ? "ကုန်ပစ္စည်းအသစ် သိမ်းဆည်းပြီးပါပြီ။" : "ဆိုင်စာရင်းထဲ ပစ္စည်းထည့်ပြီးပါပြီ။"}
+        </div>
+      )}
 
-            {created === "1"
-              ? "ကုန်ပစ္စည်းအသစ် သိမ်းဆည်းပြီးပါပြီ။"
-              : "ဆိုင်စာရင်းထဲ ပစ္စည်းထည့်ပြီးပါပြီ။"}
-          </div>
-        )}
-      </section>
-
-      {/* Product list */}
-      <section
-        className={panel}
-        aria-labelledby="shop-products-title"
-      >
-        <h2
-          id="shop-products-title"
-          className="mb-4 font-semibold"
-        >
-          ဆိုင်ပစ္စည်းစာရင်း
-        </h2>
-
-        {typeof result === "string" ? (
-          <p
-            role="alert"
-            className="text-red-700 dark:text-red-300"
-          >
-            {result}
-          </p>
-        ) : (
-          <ProductsTable rows={result} />
-        )}
-      </section>
+      {typeof result === "string" ? (
+        <p role="alert" className="border-y border-red-500/25 bg-red-500/5 p-4 text-sm text-red-700 dark:text-red-300">{result}</p>
+      ) : (
+        <ProductsTable rows={result}/>
+      )}
     </div>
   );
 }

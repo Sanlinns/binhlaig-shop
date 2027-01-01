@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import Link from "next/link";
 import { useTheme } from "next-themes";
 import { motion, useReducedMotion } from "motion/react";
@@ -124,27 +124,28 @@ function PurchaseWaves() {
   </div>;
 }
 
-function PurchaseShell({ children, dock, composing = false }: Props & { composing?: boolean }) {
+function PurchaseShell({ children, dock, composing = false, products = false }: Props & { composing?: boolean; products?: boolean }) {
   const NavLink = composing ? "a" : Link;
   const { setTheme } = useTheme();
+  const router = useRouter();
   return <div className="relative isolate min-h-dvh w-full overflow-x-clip bg-[#dbe8fb] text-[#101e37] dark:bg-[#0b1527] dark:text-[#f0f4fc] [background:radial-gradient(ellipse_at_84%_6%,#dfd9fa_0%,transparent_48%),linear-gradient(110deg,#d8e8fc,#e0e9fa_58%,#dbe6fb)] dark:[background:radial-gradient(ellipse_at_18%_45%,#0d1a2d_0%,transparent_70%),linear-gradient(120deg,#0b1527_0%,#0b1627_55%,#091322_100%)]">
     <PurchaseWaves />
-    <header className="relative flex min-h-[54px] items-center justify-between gap-3 border-b border-[#a4b7d7] px-4 sm:px-8 dark:border-[#40536f]">
+    <header lang="my" className="relative flex min-h-[54px] items-center justify-between gap-3 border-b border-[#a4b7d7] px-4 sm:px-8 dark:border-[#40536f]">
       <nav className="flex min-w-0 items-center gap-4 font-[Georgia,serif] sm:gap-12">
         <NavLink href="/dashboard" className="text-[26px] font-bold tracking-tight">binhlaig.</NavLink>
-        <NavLink href="/dashboard" className="hidden text-base hover:text-blue-700 sm:block dark:hover:text-blue-300">Dashboard</NavLink>
-        <NavLink href="/dashboard/purchases" aria-current={composing ? undefined : "page"} className="relative flex min-h-[54px] items-center text-sm font-bold after:absolute after:inset-x-0 after:bottom-0 after:h-1 after:bg-[#084cf3] dark:after:bg-[#77b9ff] sm:text-base">Purchases</NavLink>
+        <NavLink href="/dashboard" className="hidden text-base hover:text-blue-700 sm:block dark:hover:text-blue-300">အနှစ်ချုပ်</NavLink>
+        <NavLink href={products ? "/dashboard/products" : "/dashboard/purchases"} aria-current={composing ? undefined : "page"} className="relative flex min-h-[54px] items-center text-sm font-bold after:absolute after:inset-x-0 after:bottom-0 after:h-1 after:bg-[#084cf3] dark:after:bg-[#77b9ff] sm:text-base">{products ? "ကုန်ပစ္စည်း" : "ဝယ်ယူစာရင်း"}</NavLink>
       </nav>
       <div className="flex shrink-0 items-center gap-2 sm:gap-4">
-        {!composing && <button type="button" aria-label="Refresh purchases" onClick={() => purchaseAction("refresh")} className="grid size-10 place-items-center rounded-full hover:bg-white/50 dark:hover:bg-white/10"><RefreshCw size={20}/></button>}
-        <div className="flex rounded-full border border-white/40 bg-white/30 p-0.5 dark:border-[#40536f]/70 dark:bg-[#101f32]" aria-label="Color theme">
-          <button type="button" aria-label="Light mode" onClick={() => setTheme("light")} className="grid size-8 place-items-center rounded-full bg-white/80 text-amber-600 dark:bg-transparent dark:text-[#d4e2f4]"><Sun size={17}/></button>
-          <button type="button" aria-label="Dark mode" onClick={() => setTheme("dark")} className="grid size-8 place-items-center rounded-full text-slate-900 dark:bg-[#4b64cf] dark:text-white dark:shadow-[0_0_12px_#6575ff75]"><Moon size={17}/></button>
+        {!composing && <button type="button" aria-label={products ? "ပစ္စည်းစာရင်း ပြန်ရယူရန်" : "ဝယ်ယူစာရင်း ပြန်ရယူရန်"} onClick={() => products ? router.refresh() : purchaseAction("refresh")} className="grid size-10 place-items-center rounded-full hover:bg-white/50 dark:hover:bg-white/10"><RefreshCw size={20}/></button>}
+        <div className="flex rounded-full border border-white/40 bg-white/30 p-0.5 dark:border-[#40536f]/70 dark:bg-[#101f32]" aria-label="အရောင်ပုံစံ">
+          <button type="button" aria-label="အလင်းပုံစံ" onClick={() => setTheme("light")} className="grid size-8 place-items-center rounded-full bg-white/80 text-amber-600 dark:bg-transparent dark:text-[#d4e2f4]"><Sun size={17}/></button>
+          <button type="button" aria-label="အမှောင်ပုံစံ" onClick={() => setTheme("dark")} className="grid size-8 place-items-center rounded-full text-slate-900 dark:bg-[#4b64cf] dark:text-white dark:shadow-[0_0_12px_#6575ff75]"><Moon size={17}/></button>
         </div>
         {!composing && <details className="relative z-50">
-          <summary aria-label="Account and dashboard menu" className="grid size-9 cursor-pointer list-none place-items-center rounded-full hover:bg-white/50 dark:hover:bg-white/10 [&::-webkit-details-marker]:hidden"><Menu size={20}/></summary>
+          <summary aria-label="အကောင့်နှင့် မီနူး" className="grid size-9 cursor-pointer list-none place-items-center rounded-full hover:bg-white/50 dark:hover:bg-white/10 [&::-webkit-details-marker]:hidden"><Menu size={20}/></summary>
           <div className="absolute right-0 top-11 grid w-52 gap-2 rounded-xl border border-[#a4b7d7] bg-[#eff4ff] p-3 text-sm shadow-xl dark:border-[#40536f] dark:bg-[#132237]">
-            <Link href="/dashboard/settings" className="rounded-lg p-2 hover:bg-blue-100 dark:hover:bg-slate-800">Settings</Link>
+            <Link href="/dashboard/settings" className="rounded-lg p-2 hover:bg-blue-100 dark:hover:bg-slate-800">ဆက်တင်များ</Link>
             <LogoutButton />
           </div>
         </details>}
@@ -162,6 +163,7 @@ export default function DashboardShell(props: Props) {
   if (pathname === "/dashboard/products/check" || pathname === "/dashboard/pos" || pathname.startsWith("/dashboard/pos/")) {
     return <div className="relative h-dvh w-full min-w-0 overflow-hidden bg-neutral-50 text-neutral-950 dark:bg-neutral-950 dark:text-neutral-50">{children}</div>;
   }
+  if (pathname === "/dashboard/products" || pathname === "/dashboard/products/") return <PurchaseShell {...props} products/>;
   if (pathname === "/dashboard/purchases/new" || pathname === "/dashboard/purchases/new/") return <PurchaseShell {...props} composing/>;
   if (pathname === "/dashboard/purchases" || pathname === "/dashboard/purchases/") return <PurchaseShell {...props}/>;
   return <div className="relative min-h-dvh">{header}<main className="min-w-0 p-4 pb-28">{children}</main>{dock}</div>;
