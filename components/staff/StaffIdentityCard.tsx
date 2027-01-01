@@ -59,10 +59,10 @@ const cardBaseStyle: CSSProperties = {
 
   boxSizing: "border-box",
 
-  border: "0.3mm solid #b8a179",
+  border: "0.3mm solid #a3b8d8",
   borderRadius: "3mm",
 
-  color: "#211b12",
+  color: "#182334",
 
   padding: "3mm",
 
@@ -123,8 +123,8 @@ function StaffAvatar({
           alignItems: "center",
           justifyContent: "center",
 
-          background: "#e8dfce",
-          color: "#75654c",
+          background: "#dce9fb",
+          color: "#1658cb",
 
           fontWeight: 700,
           fontSize: "16pt",
@@ -305,7 +305,7 @@ export default function StaffIdentityCard({
         ...cardBaseStyle,
 
         background: hasPhoto
-          ? "#fffdf8"
+          ? "#f0f6ff"
           : "#f8fbff",
       }}
     >
@@ -326,7 +326,7 @@ export default function StaffIdentityCard({
           flexShrink: 0,
 
           borderBottom:
-            "0.3mm solid #ddceb8",
+            "0.3mm solid #c4d3e8",
 
           paddingBottom: "1.5mm",
 
@@ -337,8 +337,9 @@ export default function StaffIdentityCard({
           lineHeight: 1.3,
         }}
       >
-        <span>
-          STAFF MEMBER CARD
+        <span style={{display:"flex",alignItems:"baseline",gap:"1.5mm",minWidth:0,whiteSpace:"nowrap"}}>
+          <strong style={{fontSize:"10pt",fontWeight:800,letterSpacing:"-0.15mm",color:"#1658cb"}}>binhlaig.</strong>
+          <span style={{fontSize:"6.5pt",fontWeight:600,color:"#53647a"}}>STAFF CARD</span>
         </span>
 
         <span
@@ -402,10 +403,10 @@ export default function StaffIdentityCard({
 
               overflow: "hidden",
 
-              background: "#e8dfce",
+              background: "#dce9fb",
 
               border:
-                "0.2mm solid #ddceb8",
+                "0.2mm solid #c4d3e8",
 
               boxSizing: "border-box",
             }}
@@ -452,7 +453,7 @@ export default function StaffIdentityCard({
 
               fontWeight: 700,
 
-              color: "#211b12",
+              color: "#182334",
 
               overflow: "hidden",
 
@@ -475,7 +476,7 @@ export default function StaffIdentityCard({
 
               fontWeight: 500,
 
-              color: "#645a49",
+              color: "#53647a",
 
               overflow: "hidden",
 
@@ -508,7 +509,7 @@ export default function StaffIdentityCard({
           >
             <span
               style={{
-                color: "#645a49",
+                color: "#53647a",
               }}
             >
               Staff ID:
@@ -516,7 +517,7 @@ export default function StaffIdentityCard({
 
             <strong
               style={{
-                color: "#211b12",
+                color: "#182334",
 
                 fontSize: "10pt",
 

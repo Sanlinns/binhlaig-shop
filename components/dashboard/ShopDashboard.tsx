@@ -1,89 +1,27 @@
 "use client";
-import { useMoneyFormatter } from "@/components/currency/CurrencyProvider";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-
 import {
-  Activity,
-  ArrowUpRight,
-  Banknote,
-  ChartNoAxesCombined,
-  Package,
-  PackagePlus,
-  PackageX,
-  ReceiptText,
-  RefreshCw,
-  ShoppingCart,
-  Smartphone,
-  Wallet,
+  Activity, ArrowUpRight, Banknote, ChartNoAxesCombined, Package, PackagePlus,
+  PackageX, ReceiptText, RefreshCw, ShoppingCart, Smartphone, Wallet,
+  ChevronRight, Boxes, AlertCircle
 } from "lucide-react";
-
-import type {
-  DashboardOverview,
-} from "@/lib/dashboard/types";
-
-import {
-
-  getPaymentLabel,
-} from "@/lib/sales/utils";
-
+import { useMoneyFormatter } from "@/components/currency/CurrencyProvider";
 import { formatShopDate } from "@/lib/currency/timezone";
+import { getPaymentLabel } from "@/lib/sales/utils";
+import type { DashboardOverview } from "@/lib/dashboard/types";
 import WeeklySalesChart from "./WeeklySalesChart";
 
-/* ========================================
-   COMMON STYLES
-======================================== */
-
-const panel = `
-  min-w-0 rounded-xl
-  bg-white/75 p-3
-  shadow-sm backdrop-blur-xl
-  dark:bg-neutral-900/70
-`;
-
-
-
-/* ========================================
-   QUICK ACCESS
-======================================== */
-
+const panel = "min-w-0 rounded-2xl bl-surface-frame p-4 sm:p-5";
+const count = (n: number) => n.toLocaleString("en-US");
 const quickLinks = [
-  {
-    title: "POS Register",
-    href: "/dashboard/pos",
-    icon: ShoppingCart,
-    color: "text-blue-500",
-  },
-  {
-    title: "Products",
-    href: "/dashboard/products",
-    icon: Package,
-    color: "text-violet-500",
-  },
-  {
-    title: "New Product",
-    href: "/dashboard/products/create",
-    icon: PackagePlus,
-    color: "text-indigo-500",
-  },
-  {
-    title: "Sales",
-    href: "/dashboard/sales",
-    icon: ReceiptText,
-    color: "text-emerald-500",
-  },
-  {
-    title: "Live Sales",
-    href: "/dashboard/sales/live",
-    icon: Activity,
-    color: "text-cyan-500",
-  },
+  {label:"ငွေရှင်းစက်", href:"/dashboard/pos", icon:ShoppingCart},
+  {label:"ကုန်ပစ္စည်းများ", href:"/dashboard/products", icon:Package},
+  {label:"ပစ္စည်းအသစ်", href:"/dashboard/products/create", icon:PackagePlus},
+  {label:"ရောင်းအားစာရင်း", href:"/dashboard/sales", icon:ReceiptText},
+  {label:"တိုက်ရိုက်ရောင်းအား", href:"/dashboard/sales/live", icon:Activity},
 ];
-
-/* ========================================
-   COMPONENT
-======================================== */
 
 export default function ShopDashboard({
   initialData,
@@ -91,7 +29,6 @@ export default function ShopDashboard({
   initialData: DashboardOverview;
 }) {
   const { config: currency, formatMoney } = useMoneyFormatter();
-  const money = formatMoney;
   const formatDate = (value: string) => formatShopDate(value, currency);
   const [data, setData] =
     useState(initialData);
@@ -328,781 +265,125 @@ export default function ShopDashboard({
     };
   }, [refreshKey, blocked]);
 
-  /* ========================================
-     BLOCKED SESSION
-  ======================================== */
-
+  // Keep expired/forbidden sessions blocked as in the original component.
   if (blocked) {
-    return (
-      <div
-        className="
-          m-3 rounded-xl
-          bg-red-500/10 p-4
-          text-sm text-red-500
-        "
-      >
-        {error}{" "}
-
-        <Link
-          href="/sign-in"
-          className="underline"
-        >
-          Sign in
-        </Link>
-      </div>
-    );
+    return <section role="alert" className="rounded-2xl border border-bl-border bg-bl-surface p-5 text-sm text-bl-danger">
+      <p>{error}</p>
+      <Link href="/sign-in" className="mt-3 inline-flex rounded-xl bl-field px-4 py-2 text-bl-ink">အကောင့်ပြန်ဝင်ရန်</Link>
+    </section>;
   }
 
-  /* ========================================
-     SUMMARY CARDS
-  ======================================== */
-
   const stats = [
-    {
-      title: "ယခုလ ရောင်းရငွေ",
-      value: money(data.monthlyRevenue),
-      icon: ChartNoAxesCombined,
-      color:
-        "text-blue-600 dark:text-blue-400",
-      href: "/dashboard/sales",
-    },
-    {
-      title: "ကုန်ပစ္စည်း စုစုပေါင်း",
-      value: `${data.inventory.total} မျိုး`,
-      icon: Package,
-      color:
-        "text-violet-600 dark:text-violet-400",
-      href: "/dashboard/products",
-    },
-    {
-      title: "ရောင်းချနိုင်သော ပစ္စည်း",
-      value: `${data.inventory.available} မျိုး`,
-      icon: Package,
-      color:
-        "text-emerald-600 dark:text-emerald-400",
-      href: "/dashboard/products",
-    },
-    {
-      title: "လက်ကျန်ကုန်ဆုံး",
-      value: `${data.inventory.outOfStock} မျိုး`,
-      icon: PackageX,
-      color:
-        "text-red-600 dark:text-red-400",
-      href: "/dashboard/products",
-    },
+    { label: "ယနေ့ ရောင်းရငွေ", value: formatMoney(data.today.revenue), icon: Wallet, href: "/dashboard/sales/live", featured: true },
+    { label: "ယခုလ ရောင်းရငွေ", value: formatMoney(data.monthlyRevenue), icon: ChartNoAxesCombined, href: "/dashboard/sales" },
+    { label: "ကုန်ပစ္စည်း စုစုပေါင်း", value: count(data.inventory.total), unit: "မျိုး", icon: Package, href: "/dashboard/products" },
+    { label: "လက်ကျန်ကုန်ဆုံး", value: count(data.inventory.outOfStock), unit: "မျိုး", icon: PackageX, href: "/dashboard/products" },
   ];
-
-  /* ========================================
-     PAYMENT SUMMARY
-  ======================================== */
-
   const payments = [
-    {
-      label: "Cash",
-      value: data.today.cashRevenue,
-      icon: Banknote,
-      color:
-        "text-emerald-600 dark:text-emerald-400",
-    },
-    {
-      label: "Mobile Pay",
-      value: data.today.mobileRevenue,
-      icon: Smartphone,
-      color:
-        "text-violet-600 dark:text-violet-400",
-    },
-    {
-      label: "Receipts",
-      value: data.today.transactions,
-      icon: ReceiptText,
-      color:
-        "text-blue-600 dark:text-blue-400",
-    },
+    { label: "ငွေသား", value: data.today.cashRevenue, icon: Banknote, color: "bg-bl-success", ink: "text-bl-success" },
+    { label: "မိုဘိုင်းငွေပေးချေမှု", value: data.today.mobileRevenue, icon: Smartphone, color: "bg-bl-violet", ink: "text-bl-violet" },
+    ...(data.today.otherRevenue !== 0 ? [{ label: "အခြားငွေပေးချေမှု", value: data.today.otherRevenue, icon: Wallet, color: "bg-bl-warning", ink: "text-bl-warning" }] : []),
   ];
-
-  /* ========================================
-     INVENTORY STATUS
-  ======================================== */
-
-  const inventoryItems = [
-    {
-      label: "ရောင်းချနိုင်",
-      value: data.inventory.available,
-      color: "bg-emerald-500",
-    },
-    {
-      label: "ရောင်းချရန် ပိတ်ထား",
-      value: data.inventory.unavailable,
-      color: "bg-amber-500",
-    },
-    {
-      label: "လက်ကျန်ကုန်ဆုံး",
-      value: data.inventory.outOfStock,
-      color: "bg-red-500",
-    },
+  const inventory = [
+    { label: "ရောင်းချနိုင်", value: data.inventory.available, color: "bg-bl-success", ink:"text-bl-success" },
+    { label: "ရောင်းချရန် ပိတ်ထား", value: data.inventory.unavailable, color: "bg-bl-warning", ink:"text-bl-warning" },
+    { label: "လက်ကျန်ကုန်ဆုံး", value: data.inventory.outOfStock, color: "bg-bl-danger", ink:"text-bl-danger" },
   ];
-
-  /* ========================================
-     RENDER
-  ======================================== */
+  // A breakdown bar is meaningful only for nonnegative payment values.
+  const positivePayments = payments.every(item=>Number.isFinite(item.value) && item.value>=0);
+  const paymentTotal = payments.reduce((sum,item)=>sum+item.value,0);
+  const inventoryTotal = inventory.reduce((sum,item)=>sum+Math.max(0,item.value),0);
 
   return (
-    <main
-      className="
-        mx-auto flex w-full min-w-0
-        flex-col gap-3 px-2
-        pb-28 pt-2 sm:px-4
-      "
-    >
-      {/* =================================
-          DASHBOARD HEADER
-      ================================= */}
-
-      <header
-        className="
-          flex flex-wrap items-center
-          justify-between gap-2
-        "
-      >
-        <div>
-          <h1 className="text-sm font-semibold tracking-tight">
-            Binhlaig Shop · Dashboard
-          </h1>
-
-          <p className="text-[11px] text-neutral-500">
-            {data.date} ·{" "}
-
-            {data.scope === "SHOP"
-              ? "Shop Sales"
-              : "My Sales (ကိုယ်ပိုင်အရောင်းစာရင်း)"}
-          </p>
+    <div lang="my" className="mx-auto flex w-full min-w-0 max-w-[1840px] flex-col gap-4 text-bl-ink sm:gap-5">
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h1 className="text-[clamp(1.5rem,2.6vw,2.5rem)] font-bold leading-relaxed tracking-tight">ဆိုင် အနှစ်ချုပ်</h1>
+          <p className="mt-1 text-sm text-bl-muted">{data.date} · {data.scope === "SHOP" ? "ဆိုင်၏ အရောင်းစာရင်း" : "ကိုယ်ပိုင်အရောင်းစာရင်း"}</p>
         </div>
-
-        <div
-          className="
-            flex items-center gap-2
-            text-[10px] text-neutral-500
-          "
-        >
-          <span>
-            {error
-              ? "Data may be stale"
-              : refreshing
-                ? "Updating…"
-                : `Updated ${formatDate(
-                    data.updatedAt
-                  )}`}
-          </span>
-
-          <button
-            type="button"
-            disabled={refreshing}
-            onClick={() =>
-              setRefreshKey((v) => v + 1)
-            }
-            aria-label="Refresh dashboard"
-            title="Refresh"
-            className="
-              flex size-8 items-center
-              justify-center rounded-lg
-              bg-blue-500/10 text-blue-500
-              transition-colors
-              hover:bg-blue-500/20
-              disabled:opacity-50
-            "
-          >
-            <RefreshCw
-              size={15}
-              className={
-                refreshing
-                  ? "animate-spin"
-                  : ""
-              }
-            />
+        <div className="flex flex-wrap items-center gap-2">
+          <div role="status" className="flex items-center gap-2 rounded-xl bl-field px-3 py-2 text-xs text-bl-muted">
+            <span className={"size-2 shrink-0 rounded-full "+(error?"bg-bl-warning":refreshing?"bg-bl-blue motion-safe:animate-pulse":"bg-bl-success")}/>
+            <span>{error?"နောက်ဆုံးရရှိသောစာရင်း":refreshing?"ပြန်လည်ရယူနေသည်":formatDate(data.updatedAt)}</span>
+          </div>
+          <button type="button" disabled={refreshing} onClick={()=>setRefreshKey(v=>v+1)} aria-label="အနှစ်ချုပ် ပြန်လည်ရယူရန်"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bl-field px-3 text-sm font-medium hover:bg-bl-accent disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-bl-blue">
+            <RefreshCw size={18} className={refreshing?"motion-safe:animate-spin":""}/>
+            <span className="hidden sm:inline">ပြန်လည်ရယူရန်</span>
           </button>
+          <Link href="/dashboard/pos" className="inline-flex min-h-11 items-center gap-2 rounded-xl bl-action px-4 text-sm font-semibold transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-bl-blue">
+            <ShoppingCart size={19}/> အရောင်းစတင်ရန်
+          </Link>
         </div>
       </header>
+      {error && <div role="alert" className="flex items-start gap-2 rounded-xl border border-bl-border bg-amber-500/10 p-3 text-sm text-bl-warning"><AlertCircle size={19} className="shrink-0"/><span>{error} — နောက်ဆုံးရရှိထားသော အချက်အလက်ကို ပြသနေပါသည်။</span></div>}
 
-      {/* =================================
-          ERROR MESSAGE
-      ================================= */}
-
-      {error && (
-        <p
-          role="alert"
-          className="
-            rounded-lg bg-red-500/10
-            p-2 text-xs text-red-600
-            dark:text-red-400
-          "
-        >
-          {error} — နောက်ဆုံးရရှိထားသော Data
-          ကို ပြသနေပါသည်။
-        </p>
-      )}
-
-      {/* =================================
-          REVENUE & SUMMARY CARDS
-      ================================= */}
-
-      <div className="grid min-w-0 gap-3 lg:grid-cols-2">
-
-        {/* TODAY REVENUE */}
-
-        <section
-          className={`${panel} relative overflow-hidden`}
-        >
-          <div
-            className="
-              pointer-events-none absolute
-              -right-20 -top-20 size-56
-              rounded-full bg-emerald-500/15
-              blur-3xl
-            "
-          />
-
-          <div
-            className="
-              relative flex items-center
-              justify-between
-            "
-          >
-            <p
-              className="
-                flex items-center gap-2
-                text-xs text-neutral-500
-              "
-            >
-              <Wallet
-                size={16}
-                className="text-emerald-500"
-              />
-
-              ယနေ့ ရောင်းရငွေ
-            </p>
-
-            <Link
-              href="/dashboard/sales/live"
-              className="
-                flex items-center gap-1
-                text-[11px]
-                text-emerald-600
-                dark:text-emerald-400
-              "
-            >
-              Live Sales
-
-              <ArrowUpRight size={13} />
-            </Link>
+      <section aria-label="အဓိက အချက်အလက်များ" className="grid min-w-0 grid-cols-2 gap-3 lg:grid-cols-4">
+        {stats.map(item=><Link key={item.label} href={item.href} className={panel+" group relative isolate overflow-hidden transition-colors hover:border-bl-blue focus-visible:outline-2 focus-visible:outline-bl-blue"}>
+          {item.featured&&<div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-20 -z-10 size-48 rounded-full bg-bl-blue/15 blur-2xl"/>}
+          <div className="flex items-center justify-between gap-2">
+            <span className={"grid size-10 shrink-0 place-items-center rounded-xl bl-selected "+(item.label==="လက်ကျန်ကုန်ဆုံး"?"text-bl-danger":"text-bl-blue")}><item.icon size={20} strokeWidth={1.8}/></span>
+            <ArrowUpRight size={17} className="text-bl-muted transition-transform group-hover:-translate-y-0.5 group-hover:translate-x-0.5 motion-reduce:transform-none"/>
           </div>
+          <p className="mt-4 text-xs font-medium leading-relaxed text-bl-muted sm:text-sm">{item.label}</p>
+          <p className={"mt-2 break-words text-[clamp(1.05rem,2.15vw,2rem)] font-bold leading-relaxed tracking-tight tabular-nums "+(item.featured?"text-bl-blue":item.label==="လက်ကျန်ကုန်ဆုံး"?"text-bl-danger":"text-bl-ink")}>{item.value}{item.unit&&<span className="ml-1 text-xs font-medium text-bl-muted">{item.unit}</span>}</p>
+        </Link>)}
+      </section>
 
-          <p
-            className="
-              relative my-3 break-words
-              text-2xl font-bold tabular-nums
-              text-emerald-600
-              dark:text-emerald-400
-              sm:text-3xl
-            "
-          >
-            {formatMoney(data.today.revenue)}
-
-            <span className="ml-1 text-xs font-normal">
-
-            </span>
-          </p>
-
-          {/* PAYMENT BREAKDOWN */}
-
-          <div
-            className="
-              relative grid grid-cols-3
-              gap-2 border-t
-              border-neutral-500/10 pt-3
-            "
-          >
-            {payments.map((item) => (
-              <div
-                key={item.label}
-                className="min-w-0"
-              >
-                <p
-                  className="
-                    flex items-center gap-1
-                    text-[10px] text-neutral-500
-                  "
-                >
-                  <item.icon
-                    size={12}
-                    className={item.color}
-                  />
-
-                  {item.label}
-                </p>
-
-                <p
-                  className="
-                    mt-1 break-words text-xs
-                    font-semibold tabular-nums
-                    sm:text-sm
-                  "
-                >
-                  {item.label === "Receipts" ? item.value.toLocaleString("en-US") : formatMoney(item.value)}
-                </p>
-              </div>
-            ))}
-          </div>
-
-          {data.today.otherRevenue !== 0 && (
-            <p className="mt-2 text-[11px] text-neutral-500">
-              Other payments:{" "}
-
-              {money(data.today.otherRevenue)}
-            </p>
-          )}
-        </section>
-
-        {/* SUMMARY CARDS */}
-
-        <div className="grid grid-cols-2 gap-2">
-          {stats.map((item) => (
-            <Link
-              key={item.title}
-              href={item.href}
-              className={`
-                ${panel}
-                flex items-center gap-2
-                transition
-                hover:bg-blue-500/5
-              `}
-            >
-              <div
-                className={`
-                  flex size-8 shrink-0
-                  items-center justify-center
-                  rounded-lg bg-neutral-500/10
-                  ${item.color}
-                `}
-              >
-                <item.icon size={17} />
-              </div>
-
-              <div className="min-w-0">
-                <p className="text-[10px] text-neutral-500">
-                  {item.title}
-                </p>
-
-                <p
-                  className={`
-                    mt-1 break-words
-                    text-sm font-semibold
-                    tabular-nums
-                    ${item.color}
-                  `}
-                >
-                  {item.value}
-                </p>
-              </div>
-            </Link>
-          ))}
-        </div>
-      </div>
-
-      {/* =================================
-          QUICK ACCESS
-      ================================= */}
-
-      <nav
-        aria-label="Quick access"
-        className={`${panel} flex flex-wrap gap-2`}
-      >
-        {quickLinks.map((item) => (
-          <Link
-            key={item.href}
-            href={item.href}
-            className="
-              flex min-h-9 flex-1 basis-28
-              items-center justify-center gap-2
-              rounded-lg bg-neutral-500/5
-              px-2 py-2 text-xs font-medium
-              transition-colors
-              hover:bg-blue-500/10
-            "
-          >
-            <item.icon
-              size={17}
-              className={item.color}
-            />
-
-            {item.title}
-          </Link>
-        ))}
+      <nav aria-label="အမြန်သွားရန်" className="flex flex-wrap gap-2 rounded-2xl bl-panel p-2">
+        {quickLinks.map(({label,href,icon:Icon})=><Link href={href} key={href} className="flex min-h-11 flex-1 basis-36 items-center justify-center gap-2 rounded-xl px-2 text-xs font-medium text-bl-ink transition-colors hover:bg-bl-accent focus-visible:outline-2 focus-visible:outline-bl-blue sm:text-sm"><Icon size={18} className="shrink-0 text-bl-blue"/>{label}</Link>)}
       </nav>
 
-      {/* =================================
-          SALES CHART & INVENTORY
-      ================================= */}
+      <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1.85fr)_minmax(0,1fr)]">
+        <WeeklySalesChart data={data.weekly} hourly={data.hourly} today={data.date}/>
+        <div className="grid min-w-0 gap-4 sm:grid-cols-2 xl:grid-cols-1">
+          <section className={panel}>
+            <div className="flex items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-base font-semibold"><Wallet size={19} className="text-bl-blue"/> ယနေ့ ငွေပေးချေမှု</h2><span className="rounded-lg bl-selected px-2 py-1 text-xs font-medium tabular-nums">{count(data.today.transactions)} ပြေစာ</span></div>
+            {positivePayments && paymentTotal>0&&<div aria-hidden="true" className="my-4 flex h-2 overflow-hidden rounded-full bg-bl-accent">{payments.map(p=><div key={p.label} className={p.color+" transition-[width] duration-500 motion-reduce:transition-none"} style={{width: (p.value/paymentTotal*100)+"%"}}/>)}</div>}
+            <dl className="mt-2 divide-y divide-bl-border">{payments.map(item=><div key={item.label} className="flex items-center justify-between gap-2 py-3"><dt className="flex min-w-0 items-center gap-2 text-xs font-medium text-bl-muted"><item.icon size={18} className={item.ink+" shrink-0"}/>{item.label}</dt><dd className="min-w-0 break-words text-right text-sm font-semibold tabular-nums">{formatMoney(item.value)}</dd></div>)}</dl>
+            <Link href="/dashboard/sales/live" className="mt-2 flex min-h-10 items-center justify-between rounded-xl bl-field px-3 text-xs font-medium text-bl-blue hover:bg-bl-accent">တိုက်ရိုက်ရောင်းအား<ChevronRight size={17}/></Link>
+          </section>
 
-      <div
-        className="
-          grid min-w-0 gap-3
-          lg:grid-cols-3
-        "
-      >
-
-        {/* =================================
-            INTERACTIVE SALES CHART
-
-            Weekly → Selected Date → Hourly
-        ================================= */}
-
-        <div className="min-w-0 lg:col-span-2">
-
-          <WeeklySalesChart
-            data={data.weekly}
-            hourly={data.hourly}
-            today={data.date}
-          />
-
+          <section className={panel}>
+            <div className="flex items-center justify-between gap-2"><h2 className="flex items-center gap-2 text-base font-semibold"><Boxes size={19} className="text-bl-blue"/> ကုန်လက်ကျန် အခြေအနေ</h2><Link href="/dashboard/inventory" aria-label="ကုန်လက်ကျန် စာမျက်နှာ" className="grid size-9 place-items-center rounded-xl bl-field text-bl-blue hover:bg-bl-accent"><ArrowUpRight size={17}/></Link></div>
+            <div className="mt-3 flex items-baseline gap-2"><strong className="text-2xl font-bold tabular-nums">{count(data.inventory.available)}</strong><span className="text-xs text-bl-muted">/ {count(data.inventory.total)} မျိုး ရောင်းချနိုင်</span></div>
+            <div aria-hidden="true" className="my-3 flex h-2.5 overflow-hidden rounded-full bg-bl-accent">{inventory.map(p=><div key={p.label} className={p.color+" transition-[width] duration-500 motion-reduce:transition-none"} style={{width:inventoryTotal>0?Math.max(0,p.value)/inventoryTotal*100+"%":"0%"}}/>)}</div>
+            <dl className="divide-y divide-bl-border">{inventory.map(item=><div key={item.label} className="flex items-center justify-between gap-2 py-2.5"><dt className="flex items-center gap-2 text-xs text-bl-muted"><span className={"size-2 rounded-full "+item.color}/>{item.label}</dt><dd className={"font-semibold tabular-nums text-sm "+item.ink}>{count(item.value)}</dd></div>)}</dl>
+          </section>
         </div>
-
-        {/* =================================
-            INVENTORY STATUS
-        ================================= */}
-
-        <section className={panel}>
-          <h2 className="text-xs font-semibold">
-            Inventory Status
-          </h2>
-
-          <p className="mt-3 text-2xl font-semibold tabular-nums">
-            {data.inventory.total}
-
-            <span
-              className="
-                ml-1 text-xs font-normal
-                text-neutral-500
-              "
-            >
-              မျိုး
-            </span>
-          </p>
-
-          {/* INVENTORY PROGRESS */}
-
-          <div
-            className="
-              my-3 flex h-2
-              overflow-hidden rounded-full
-              bg-neutral-500/10
-            "
-          >
-            {inventoryItems.map((item) => (
-              <span
-                key={item.label}
-                className={`
-                  ${item.color}
-                  transition-[width]
-                  duration-500
-                  motion-reduce:transition-none
-                `}
-                style={{
-                  width: `${
-                    data.inventory.total
-                      ? (
-                          item.value /
-                          data.inventory.total
-                        ) * 100
-                      : 0
-                  }%`,
-                }}
-              />
-            ))}
-          </div>
-
-          {/* INVENTORY LEGEND */}
-
-          <div className="space-y-3 text-xs">
-            {inventoryItems.map((item) => (
-              <div
-                key={item.label}
-                className="flex items-center gap-2"
-              >
-                <span
-                  className={`
-                    size-2 rounded-full
-                    ${item.color}
-                  `}
-                />
-
-                <span className="flex-1 text-neutral-500">
-                  {item.label}
-                </span>
-
-                <span className="font-semibold tabular-nums">
-                  {item.value}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          <p
-            className="
-              mt-4 text-[10px]
-              text-neutral-500
-            "
-          >
-            Low stock threshold
-            မသတ်မှတ်ရသေးပါ။
-          </p>
-        </section>
       </div>
 
-      {/* =================================
-          STOCK ALERTS & RECENT SALES
-      ================================= */}
-
-      <div className="grid min-w-0 gap-3 lg:grid-cols-2">
-
-        {/* =================================
-            STOCK ALERT TABLE
-        ================================= */}
-
+      <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
         <section className={panel}>
-          <div
-            className="
-              mb-2 flex items-center
-              justify-between
-            "
-          >
-            <h2
-              className="
-                flex items-center gap-1.5
-                text-xs font-semibold
-              "
-            >
-              <PackageX
-                size={15}
-                className="text-red-500"
-              />
-
-              လက်ကျန်ကုန်ဆုံးသော ပစ္စည်း
-            </h2>
-
-            <Link
-              href="/dashboard/products"
-              className="text-[11px] text-blue-500"
-            >
-              View all
-            </Link>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-base font-semibold"><ReceiptText size={19} className="text-bl-blue"/> ယနေ့ နောက်ဆုံးအရောင်းစာရင်း</h2>
+            <Link href="/dashboard/sales" className="inline-flex items-center gap-1 text-xs font-medium text-bl-blue hover:underline">အားလုံးကြည့်ရန် <ChevronRight size={16}/></Link>
           </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead
-                className="
-                  bg-neutral-500/5 text-left
-                  text-[11px] text-neutral-500
-                "
-              >
-                <tr>
-                  <th className="px-2 py-2 font-medium">
-                    ပစ္စည်း
-                  </th>
-
-                  <th className="px-2 py-2 text-right font-medium">
-                    လက်ကျန်
-                  </th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {data.stockAlerts.map((p) => (
-                  <tr
-                    key={p.id}
-                    className="
-                      border-b
-                      border-neutral-500/10
-                      hover:bg-neutral-500/5
-                    "
-                  >
-                    <td className="px-2 py-2">
-                      {p.name}
-                    </td>
-
-                    <td
-                      className="
-                        whitespace-nowrap
-                        px-2 py-2 text-right
-                        text-red-500 tabular-nums
-                      "
-                    >
-                      {p.stock} {p.unit}
-                    </td>
-                  </tr>
-                ))}
-
-                {!data.stockAlerts.length && (
-                  <tr>
-                    <td
-                      colSpan={2}
-                      className="
-                        py-6 text-center
-                        text-neutral-500
-                      "
-                    >
-                      လက်ကျန်ကုန်ဆုံးသော
-                      ပစ္စည်း မရှိပါ။
-                    </td>
-                  </tr>
-                )}
+          <div className="min-w-0 overflow-x-auto">
+            <table className="w-full min-w-[470px] text-left text-sm">
+              <thead className="border-y border-bl-border bg-bl-accent/35 text-xs text-bl-muted"><tr><th scope="col" className="px-2 py-3 font-medium">ပြေစာ</th><th scope="col" className="px-2 py-3 font-medium">အချိန်</th><th scope="col" className="px-2 py-3 font-medium">ငွေပေးချေမှု</th><th scope="col" className="px-2 py-3 text-right font-medium">ရောင်းရငွေ</th></tr></thead>
+              <tbody className="divide-y divide-bl-border">
+                {data.recentSales.map(r=><tr key={r.id} className="hover:bg-bl-accent/25"><td className="whitespace-nowrap px-2 py-3 font-mono text-xs text-bl-blue">{r.receiptNo}</td><td className="whitespace-nowrap px-2 py-3 text-xs text-bl-muted">{formatDate(r.createdAt)}</td><td className="px-2 py-3 text-xs">{r.paymentMethod==="CASH"?"ငွေသား":r.paymentMethod==="MOBILE_PAY"?"မိုဘိုင်း":getPaymentLabel(r.paymentMethod)}</td><td className="whitespace-nowrap px-2 py-3 text-right font-semibold tabular-nums">{formatMoney(r.grandTotal)}</td></tr>)}
+                {!data.recentSales.length&&<tr><td colSpan={4} className="py-10 text-center text-sm text-bl-muted">ယနေ့ အရောင်းစာရင်း မရှိသေးပါ။</td></tr>}
               </tbody>
             </table>
           </div>
         </section>
-
-        {/* =================================
-            RECENT SALES TABLE
-        ================================= */}
-
         <section className={panel}>
-          <div
-            className="
-              mb-2 flex items-center
-              justify-between
-            "
-          >
-            <h2
-              className="
-                flex items-center gap-1.5
-                text-xs font-semibold
-              "
-            >
-              <ReceiptText
-                size={15}
-                className="text-blue-500"
-              />
-
-              ယနေ့ နောက်ဆုံးအရောင်းစာရင်း
-            </h2>
-
-            <Link
-              href="/dashboard/sales"
-              className="text-[11px] text-blue-500"
-            >
-              View all
-            </Link>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-base font-semibold"><PackageX size={19} className="text-bl-danger"/> လက်ကျန်ကုန်ဆုံးသော ပစ္စည်း</h2>
+            <Link href="/dashboard/products" className="inline-flex items-center gap-1 text-xs font-medium text-bl-blue hover:underline">အားလုံးကြည့်ရန် <ChevronRight size={16}/></Link>
           </div>
-
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[400px] text-xs">
-
-              <thead
-                className="
-                  bg-neutral-500/5 text-left
-                  text-[11px] text-neutral-500
-                "
-              >
-                <tr>
-                  <th className="px-2 py-2 font-medium">
-                    Receipt
-                  </th>
-
-                  <th className="px-2 py-2 font-medium">
-                    အချိန်
-                  </th>
-
-                  <th className="px-2 py-2 font-medium">
-                    Payment
-                  </th>
-
-                  <th className="px-2 py-2 text-right font-medium">
-                    ရောင်းရငွေ
-                  </th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {data.recentSales.map((r) => (
-                  <tr
-                    key={r.id}
-                    className="
-                      border-b
-                      border-neutral-500/10
-                      hover:bg-neutral-500/5
-                    "
-                  >
-                    <td
-                      className="
-                        whitespace-nowrap
-                        px-2 py-2 font-mono
-                        text-[11px] text-blue-500
-                      "
-                    >
-                      {r.receiptNo}
-                    </td>
-
-                    <td
-                      className="
-                        whitespace-nowrap
-                        px-2 py-2 text-[11px]
-                        text-neutral-500
-                      "
-                    >
-                      {formatDate(r.createdAt)}
-                    </td>
-
-                    <td className="px-2 py-2">
-                      {getPaymentLabel(
-                        r.paymentMethod
-                      )}
-                    </td>
-
-                    <td
-                      className="
-                        whitespace-nowrap
-                        px-2 py-2 text-right
-                        font-semibold tabular-nums
-                      "
-                    >
-                      {formatMoney(r.grandTotal)}
-                    </td>
-                  </tr>
-                ))}
-
-                {!data.recentSales.length && (
-                  <tr>
-                    <td
-                      colSpan={4}
-                      className="
-                        py-6 text-center
-                        text-neutral-500
-                      "
-                    >
-                      ယနေ့ အရောင်းစာရင်း
-                      မရှိသေးပါ။
-                    </td>
-                  </tr>
-                )}
-              </tbody>
+            <table className="w-full text-left text-sm">
+              <thead className="border-y border-bl-border bg-bl-accent/35 text-xs text-bl-muted"><tr><th scope="col" className="px-2 py-3 font-medium">ပစ္စည်းအမည်</th><th scope="col" className="px-2 py-3 text-right font-medium">လက်ကျန်</th></tr></thead>
+              <tbody className="divide-y divide-bl-border">{data.stockAlerts.map(p=><tr key={p.id} className="hover:bg-bl-accent/25"><td className="break-words px-2 py-3">{p.name}</td><td className="whitespace-nowrap px-2 py-3 text-right"><span className="rounded-md bg-bl-danger/10 px-2 py-1 text-xs font-semibold tabular-nums text-bl-danger">{p.stock} {p.unit}</span></td></tr>)}
+              {!data.stockAlerts.length&&<tr><td colSpan={2} className="py-10 text-center text-sm text-bl-muted">လက်ကျန်ကုန်ဆုံးသော ပစ္စည်း မရှိပါ။</td></tr>}</tbody>
             </table>
           </div>
         </section>
       </div>
-
-      {/* =================================
-          FOOTER
-      ================================= */}
-
-      <p
-        className="
-          text-right text-[10px]
-          text-neutral-500
-        "
-      >
-        Auto refresh: 30 seconds ·
-        ရောင်းရငွေသည် အသားတင်အမြတ် မဟုတ်ပါ။
-      </p>
-    </main>
+      <p className="text-right text-xs text-bl-muted">စက္ကန့် ၃၀ တိုင်း အချက်အလက်ပြန်ရယူသည် · ရောင်းရငွေသည် အသားတင်အမြတ် မဟုတ်ပါ။</p>
+    </div>
   );
 }

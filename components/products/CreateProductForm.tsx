@@ -12,6 +12,7 @@ import {
 } from "react";
 
 import Link from "next/link";
+import { motion, useReducedMotion } from "motion/react";
 import { useRouter } from "next/navigation";
 import JsBarcode from "jsbarcode";
 import ProductBarcodeScanner from "@/components/pos/ProductBarcodeScanner";
@@ -19,7 +20,6 @@ import ProductBarcodeScanner from "@/components/pos/ProductBarcodeScanner";
 import {
   ArrowLeft,
   ExternalLink,
-  PackagePlus,
   Package,
   Layers,
   ImagePlus,
@@ -125,7 +125,7 @@ const INITIAL_FORM: ProductForm = {
 };
 
 const CATEGORIES = [
-  { value: "BARCODE_PRODUCT", label: "Barcode Product" },
+  { value: "BARCODE_PRODUCT", label: "ဘားကုဒ်ပစ္စည်း" },
   { value: "VEGETABLE", label: "ဟင်းသီးဟင်းရွက်" },
   { value: "Daily_Necessity", label: "နေ့စဥ်စားသုံးကုန်ပစ္စည်း" },
   { value: "FRESH_FRUIT", label: "သစ်သီး" },
@@ -142,39 +142,11 @@ const CATEGORIES = [
   { value: "OTHER", label: "အခြား" },
 ];
 
-const panel =
-  "rounded-xl bg-linear-to-br from-blue-50/70 " +
-  "via-white to-neutral-100/20 p-4 shadow-sm " +
-  "ring-1 ring-black/5 sm:p-5 " +
-  "dark:from-blue-950/40 dark:via-neutral-950 " +
-  "dark:to-neutral-800/20 dark:ring-white/10";
-
-const inputClass =
-  "h-11 w-full min-w-0 rounded-lg border " +
-  "border-neutral-200 bg-white px-3 text-sm " +
-  "outline-none transition-colors " +
-  "focus:border-blue-500 focus:ring-2 " +
-  "focus:ring-blue-500/10 " +
-  "disabled:opacity-50 " +
-  "dark:border-white/10 dark:bg-neutral-900 " +
-  "dark:text-white";
-
-const buttonClass =
-  "inline-flex min-h-11 shrink-0 items-center " +
-  "justify-center gap-2 rounded-lg " +
-  "bg-neutral-100 px-4 text-sm font-medium " +
-  "transition-colors hover:bg-neutral-200 " +
-  "disabled:opacity-50 " +
-  "dark:bg-white/10 dark:hover:bg-white/15";
-
-const primaryButton =
-  "inline-flex min-h-12 items-center " +
-  "justify-center gap-2 rounded-xl " +
-  "bg-blue-600 px-6 text-sm font-semibold " +
-  "text-white transition-colors " +
-  "hover:bg-blue-700 disabled:opacity-50";
-
-
+const panel = "min-w-0 rounded-2xl bl-surface-frame p-4 sm:p-5";
+const horizonPanel = "min-w-0 rounded-2xl bl-surface-frame p-4 sm:p-5";
+const inputClass = "min-h-11 w-full min-w-0 rounded-xl bl-field px-3 text-sm leading-relaxed outline-none transition-colors focus:border-bl-blue focus:ring-2 focus:ring-bl-blue/20 disabled:opacity-50 read-only:opacity-80";
+const buttonClass = "inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-xl bl-field px-3 text-sm font-medium transition-colors hover:bg-bl-accent disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-bl-blue";
+const primaryButton = "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bl-action px-5 text-sm font-semibold transition enabled:hover:brightness-95 enabled:active:scale-[.98] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-bl-blue";
 
 // Enable only after the deployed product-create API and stock migration
 // support three decimal places. This client flag is not authorization.
@@ -270,7 +242,7 @@ function validateForm(form: ProductForm) {
   }
 
   if (!form.sku.trim()) {
-    return "SKU / Product Code ထည့်ပေးပါ။";
+    return "ပစ္စည်းကုဒ် ထည့်ပေးပါ။";
   }
 
   if (!validateProductUnit(form.unit)) {
@@ -302,7 +274,7 @@ function Field({
 }) {
   return (
     <div className="min-w-0 space-y-2">
-      <p className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
+      <p className="text-sm font-medium leading-relaxed text-bl-ink">
         {label}
       </p>
       {children}
@@ -333,7 +305,7 @@ function UnitSelect({
   return (
     <div className="space-y-2">
       <select
-        aria-label="Product Unit"
+        aria-label="ပစ္စည်းယူနစ်"
         value={custom ? "__CUSTOM__" : value}
         disabled={disabled}
         required={required}
@@ -359,18 +331,18 @@ function UnitSelect({
             key={unit.value}
             value={unit.value}
           >
-            {unit.label}
+            {unit.label.replace(/ \((?:Piece|Viss|Kyattha|Pyi|Pack|Bottle|Carton|Liter|Dozen|Bag|Set|Meter)\)$/u, "")}
           </option>
         ))}
 
         <option value="__CUSTOM__">
-          + Custom Unit
+          + စိတ်ကြိုက်ယူနစ်
         </option>
       </select>
 
       {custom && (
         <input
-          aria-label="Custom Product Unit"
+          aria-label="စိတ်ကြိုက်ယူနစ်"
           disabled={disabled}
           required={required}
           value={value}
@@ -398,7 +370,7 @@ function CategorySelect({
 }) {
   return (
     <select
-      aria-label="Product Category"
+      aria-label="အမျိုးအစား"
       value={value}
       disabled={disabled}
       className={inputClass}
@@ -477,12 +449,12 @@ function ProductMasterSelect({ selected, disabled, onSelect }: {
         const response = await fetch(`/api/product-masters?${q}`, { credentials: "same-origin", cache: "no-store", signal: controller.signal });
         const data = await response.json().catch(() => null);
         if (!response.ok) throw new Error(typeof data?.message === "string" ? data.message : `Master API HTTP ${response.status}`);
-        if (!data || !Array.isArray(data.content) || !data.content.every(isProductMaster) || !Number.isSafeInteger(data.totalPages) || data.totalPages < 0) throw new Error("Product Master API response မမှန်ပါ။ Backend DTO ကို စစ်ပါ။");
+        if (!data || !Array.isArray(data.content) || !data.content.every(isProductMaster) || !Number.isSafeInteger(data.totalPages) || data.totalPages < 0) throw new Error("အခြေခံပစ္စည်းစာရင်း အချက်အလက် မမှန်ပါ။");
         if (controller.signal.aborted) return;
         setItems(data.content);
         setPages(data.totalPages);
       } catch (err) {
-        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "Master list ဖတ်၍ မရပါ။");
+        if (!controller.signal.aborted) setError(err instanceof Error ? err.message : "အခြေခံပစ္စည်းစာရင်း ဖတ်၍မရပါ။");
       } finally { if (!controller.signal.aborted) setLoading(false); }
     }, 250);
     return () => { controller.abort(); window.clearTimeout(timer); };
@@ -491,16 +463,16 @@ function ProductMasterSelect({ selected, disabled, onSelect }: {
     <div className="min-w-0 space-y-2">
       <div className="flex flex-wrap gap-2">
         <button type="button" disabled={disabled} aria-expanded={open} className={`${buttonClass} min-w-0 flex-1 justify-start`} onClick={() => setOpen(v => !v)}>
-          <Layers size={16} className="shrink-0 text-blue-600" />
-          <span className="truncate">{selected ? selected.productName : "Product Master ရွေးပါ"}</span>
+          <Layers size={16} className="shrink-0 text-bl-blue" />
+          <span className="truncate">{selected ? selected.productName : "အခြေခံပစ္စည်း ရွေးပါ"}</span>
         </button>
-        {selected && <button type="button" disabled={disabled} className={buttonClass} onClick={() => { onSelect(undefined); setOpen(false); }}>Manual</button>}
+        {selected && <button type="button" disabled={disabled} className={buttonClass} onClick={() => { onSelect(undefined); setOpen(false); }}>ကိုယ်တိုင်ထည့်ရန်</button>}
       </div>
       {open && <div className="space-y-2 rounded-xl border border-blue-500/20 bg-blue-500/5 p-2">
-        <input aria-label="Search Product Master" value={search} disabled={disabled} maxLength={255} placeholder="Product Name / Category" className={inputClass} onChange={e => { setSearch(e.target.value); setPage(0); }} onKeyDown={e => { if (e.key === "Enter") e.preventDefault(); }} />
-        {loading ? <p role="status" className="flex gap-2 p-2 text-xs"><Loader2 size={16} className="animate-spin" /> Loading...</p> : error ? <div role="alert" className="space-y-2 text-xs text-red-600 dark:text-red-300"><p>{error}</p><button type="button" disabled={disabled} className={buttonClass} onClick={() => setReload(v => v + 1)}>Retry</button></div> : <div className="max-h-52 space-y-1 overflow-y-auto overscroll-contain">{items.map(m => <button key={m.id} type="button" disabled={disabled} className="flex w-full min-w-0 items-center gap-2 rounded-lg bg-white p-2 text-left hover:bg-blue-100 dark:bg-neutral-900 dark:hover:bg-blue-950" onClick={() => { onSelect(m); setOpen(false); }}><MasterThumbnail master={m}/><span className="min-w-0 flex-1"><span className="block break-words text-sm font-medium">{m.productName}</span><span className="block text-xs text-neutral-500">{m.unit} · {m.categoryName}</span></span>{selected?.id === m.id && <CheckCircle2 size={17} className="text-blue-600"/>}</button>)}{items.length === 0 && <p className="p-2 text-xs text-neutral-500">Product Master မတွေ့ပါ။</p>}</div>}
-        <div className="flex items-center justify-between gap-2 text-xs"><button type="button" disabled={disabled || loading || page === 0} className={buttonClass} onClick={() => setPage(p => p - 1)}>Prev</button><span>{page + 1} / {Math.max(1, pages)}</span><button type="button" disabled={disabled || loading || page + 1 >= pages} className={buttonClass} onClick={() => setPage(p => p + 1)}>Next</button></div>
-        <Link href="/dashboard/products/masters" target="_blank" rel="noopener noreferrer" className="block text-xs font-medium text-blue-600 dark:text-blue-400">Manage Product Masters ↗</Link>
+        <input aria-label="အခြေခံပစ္စည်း ရှာရန်" value={search} disabled={disabled} maxLength={255} placeholder="အမည် / အမျိုးအစား" className={inputClass} onChange={e => { setSearch(e.target.value); setPage(0); }} onKeyDown={e => { if (e.key === "Enter") e.preventDefault(); }} />
+        {loading ? <p role="status" className="flex gap-2 p-2 text-xs"><Loader2 size={16} className="animate-spin" /> ရယူနေပါသည်…</p> : error ? <div role="alert" className="space-y-2 text-xs text-red-600 dark:text-red-300"><p>{error}</p><button type="button" disabled={disabled} className={buttonClass} onClick={() => setReload(v => v + 1)}>ပြန်စမ်းရန်</button></div> : <div className="max-h-52 space-y-1 overflow-y-auto overscroll-contain">{items.map(m => <button key={m.id} type="button" disabled={disabled} className="flex w-full min-w-0 items-center gap-2 rounded-lg bg-white p-2 text-left hover:bg-blue-100 dark:bg-neutral-900 dark:hover:bg-blue-950" onClick={() => { onSelect(m); setOpen(false); }}><MasterThumbnail master={m}/><span className="min-w-0 flex-1"><span className="block break-words text-sm font-medium">{m.productName}</span><span className="block text-xs text-neutral-500">{m.unit} · {m.categoryName}</span></span>{selected?.id === m.id && <CheckCircle2 size={17} className="text-bl-blue"/>}</button>)}{items.length === 0 && <p className="p-2 text-xs text-neutral-500">အခြေခံပစ္စည်း မတွေ့ပါ။</p>}</div>}
+        <div className="flex items-center justify-between gap-2 text-xs"><button type="button" disabled={disabled || loading || page === 0} className={buttonClass} onClick={() => setPage(p => p - 1)}>ယခင်</button><span>{page + 1} / {Math.max(1, pages)}</span><button type="button" disabled={disabled || loading || page + 1 >= pages} className={buttonClass} onClick={() => setPage(p => p + 1)}>နောက်တစ်မျက်နှာ</button></div>
+        <Link href="/dashboard/products/masters" target="_blank" rel="noopener noreferrer" className="block text-xs font-medium text-bl-blue">အခြေခံပစ္စည်းစီမံရန် ↗</Link>
       </div>}
     </div>
   );
@@ -549,8 +521,8 @@ function BarcodePreview({
           className="h-auto max-w-full"
         />
       ) : (
-        <p className="text-xs text-neutral-400">
-          No barcode
+        <p className="text-xs text-slate-600">
+          ဘားကုဒ် မရှိသေးပါ
         </p>
       )}
     </div>
@@ -728,6 +700,8 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
   const { config: currency, formatMoney } = useMoneyFormatter();
   const validateShopProduct = (product: ProductForm) => parseMoneyInput(product.product_price, currency) === null ? "ရောင်းဈေး မှန်ကန်စွာ ထည့်ပါ။" : validateForm(product);
   const purchaseMode = props.mode === "purchase";
+  const reduceMotion = useReducedMotion();
+  const sectionPanel = purchaseMode ? panel : "min-w-0";
   const initialMaster = props.mode === "purchase" ? props.initialMaster : undefined;
   const masterPurchase = Boolean(initialMaster);
   const [pendingProduct, setPendingProduct] = useState<ProductForm | null>(null);
@@ -894,7 +868,7 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
       setError(
         error instanceof Error
           ? error.message
-          : "Image upload failed."
+          : "ပုံတင်၍မရပါ။"
       );
     } finally {
       setImageBusy(false);
@@ -981,7 +955,7 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
       setError(
         error instanceof Error
           ? error.message
-          : "Product create failed."
+          : "ပစ္စည်းသိမ်း၍မရပါ။"
       );
     } finally {
       savingRef.current = false;
@@ -1111,7 +1085,7 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                     error:
                       error instanceof Error
                         ? error.message
-                        : "Save failed.",
+                        : "သိမ်းဆည်း၍မရပါ။",
                   }
                 : item
             )
@@ -1146,84 +1120,60 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
 
   const pendingRows = rows.length - savedRows;
 
+  const formActions = (
+    <>
+            {props.mode === "purchase" ? (
+              <button type="button" disabled={busy || imageBusy || checking || Boolean(pendingProduct)} onClick={props.onCancel} className={buttonClass}>ပယ်ဖျက်မည်</button>
+            ) : (
+              <Link href="/dashboard/products" className={buttonClass}>ပယ်ဖျက်မည်</Link>
+            )}
+
+            <button
+              type="submit"
+              disabled={busy || imageBusy || checking || Boolean(pendingProduct)}
+              className={primaryButton}
+            >
+              {busy ? (
+                <Loader2 className="size-5 animate-spin" />
+              ) : (
+                <Save size={18} />
+              )}
+
+              {busy
+                ? "သိမ်းဆည်းနေပါသည်…"
+                : purchaseMode ? "သိမ်းပြီး ဝယ်ယူရန်" : "ပစ္စည်းသိမ်းမည်"}
+            </button>
+    </>
+  );
+
   return (
-    <div style={purchaseMode ? { display: "flex", flexDirection: "column", flex: "1 1 0%", minHeight: 0, overflow: "hidden" } : undefined} className={`w-full min-w-0 text-neutral-950 dark:text-neutral-50 ${purchaseMode ? "flex min-h-0 flex-1 flex-col gap-2 overflow-hidden [&_input]:text-base [&_select]:text-base [&_textarea]:text-base" : "space-y-4 p-4 sm:p-6 lg:px-8"}`}>
+    <div lang="my" style={purchaseMode ? { display: "flex", flexDirection: "column", flex: "1 1 0%", minHeight: 0, overflow: "hidden" } : undefined} className={`w-full min-w-0 ${purchaseMode ? "flex min-h-0 flex-1 flex-col gap-2 overflow-hidden text-neutral-950 dark:text-neutral-50 [&_input]:text-base [&_select]:text-base [&_textarea]:text-base" : "mx-auto max-w-[1840px] space-y-4 text-bl-ink [&_.text-neutral-500]:text-bl-muted [&_.text-neutral-400]:text-bl-muted [&_input]:min-w-0 [&_select]:min-w-0"}`}>
 
       {!purchaseMode && <>
-      {/* Page header */}
-      <section className={panel}>
-        <div className="flex flex-wrap items-center gap-3">
-          <Link
-            href="/dashboard/products"
-            aria-label="Back to products"
-            className={buttonClass}
-          >
-            <ArrowLeft size={18} />
-          </Link>
-
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-medium text-blue-600 dark:text-blue-400">
-              Binhlaig Shop / Inventory
-            </p>
-
-            <h1 className="mt-1 text-xl font-semibold">
-              Create Product
-            </h1>
-
-            <p className="mt-1 text-xs text-neutral-500">
-              ကုန်ပစ္စည်းအသစ် စာရင်းသွင်းရန်
-            </p>
-          </div>
-
-          <div className="rounded-xl bg-blue-500/10 p-3">
-            <PackagePlus className="size-7 text-blue-600 dark:text-blue-400" />
-          </div>
+      <header className="flex flex-wrap items-center justify-between gap-3 pb-1">
+        <div className="flex min-w-0 items-center gap-3">
+          <Link href="/dashboard/products" aria-label="ပစ္စည်းစာရင်းသို့ ပြန်သွားရန်" className={buttonClass}><ArrowLeft size={19}/></Link>
+          <h1 className="text-[clamp(1.45rem,2.6vw,2.55rem)] font-bold leading-relaxed tracking-tight">ပစ္စည်းအသစ်ထည့်ရန်</h1>
         </div>
-
-        <nav aria-label="Product management" className="mt-4 flex flex-wrap justify-end gap-2 border-t border-neutral-200/70 pt-3 dark:border-white/10">
-          <Link href="/dashboard/products/categories" target="_blank" rel="noopener noreferrer" className={`${buttonClass} flex-1 sm:flex-none`}>
-            <Layers size={17} className="text-blue-600 dark:text-blue-400" />
-            Categories
-            <ExternalLink size={14} className="text-neutral-500" />
+        <nav aria-label="ကုန်ပစ္စည်း စီမံရန်" className="flex flex-wrap gap-2">
+          <Link href="/dashboard/products/categories" target="_blank" rel="noopener noreferrer" className={buttonClass}>
+            <Layers size={17}/> အမျိုးအစားများ <ExternalLink size={13}/>
           </Link>
-          <Link href="/dashboard/products/masters" target="_blank" rel="noopener noreferrer" className={`${buttonClass} flex-1 sm:flex-none`}>
-            <Boxes size={17} className="text-blue-600 dark:text-blue-400" />
-            Product Masters
-            <ExternalLink size={14} className="text-neutral-500" />
+          <Link href="/dashboard/products/masters" target="_blank" rel="noopener noreferrer" className={buttonClass}>
+            <Boxes size={17}/> အခြေခံစာရင်းများ <ExternalLink size={13}/>
           </Link>
         </nav>
-      </section>
-
-      {/* Mode selector */}
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          disabled={busy || imageBusy}
-          onClick={() => changeMode("single")}
-          className={
-            mode === "single"
-              ? primaryButton
-              : buttonClass
-          }
-        >
-          <Package size={17} />
-          Single Product
-        </button>
-
-        <button
-          type="button"
-          disabled={busy || imageBusy}
-          onClick={() => changeMode("bulk")}
-          className={
-            mode === "bulk"
-              ? primaryButton
-              : buttonClass
-          }
-        >
-          <Layers size={17} />
-          Bulk Create
-        </button>
-      </div>
+      </header>
+      <nav aria-label="စာရင်းသွင်းပုံရွေးရန်" className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-2xl bl-panel p-1">
+        {([{id:"single",label:"တစ်မျိုးချင်း",icon:Package},{id:"bulk",label:"အများအပြား",icon:Layers}] as const).map(item => (
+          <button key={item.id} type="button" aria-pressed={mode===item.id} disabled={busy||imageBusy}
+            onClick={()=>changeMode(item.id)}
+            className={"relative isolate inline-flex min-h-11 items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition disabled:opacity-50 "+(mode===item.id?"text-bl-blue":"text-bl-muted hover:text-bl-ink")}>
+            <item.icon size={18}/>{item.label}
+            {mode===item.id && <motion.span layoutId="product-create-active-mode" className="absolute inset-0 -z-10 rounded-xl bl-selected" transition={reduceMotion?{duration:0}:{type:"spring",stiffness:420,damping:35}}/>}
+          </button>
+        ))}
+      </nav>
 
       </>}
 
@@ -1265,10 +1215,10 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
           {purchaseMode && <div className="space-y-2">
       {purchaseMode && pendingProduct && (
         <div role="alert" className="mx-3 mt-2 max-h-[24dvh] shrink-0 space-y-2 overflow-y-auto rounded-xl bg-amber-500/10 p-3 text-sm">
-          <p>Product အခြေအနေ စစ်ဆေးရန် · SKU: {pendingProduct.sku}</p>
-          <p>Request အသစ် ထပ်မပို့ပါနှင့်။</p>
+          <p>ပစ္စည်း အခြေအနေ စစ်ဆေးရန် · ပစ္စည်းကုဒ်: {pendingProduct.sku}</p>
+          <p>တောင်းဆိုမှုအသစ် ထပ်မပို့ပါနှင့်။</p>
           <button type="button" disabled={busy || checking} onClick={() => void checkCreatedProduct()} className={buttonClass}>
-            {checking ? "Checking..." : "Product အခြေအနေ စစ်ဆေးမည်"}
+            {checking ? "စစ်ဆေးနေပါသည်…" : "Product အခြေအနေ စစ်ဆေးမည်"}
           </button>
         </div>
       )}
@@ -1289,25 +1239,26 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
             disabled={busy || imageBusy || Boolean(pendingProduct) || checking}
             className={purchaseMode ? "m-0 min-w-0 border-0 p-0" : "min-w-0 space-y-4"}
           >
-            <div className={`grid min-w-0 items-start gap-4 ${purchaseMode ? "grid-cols-1 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]" : "lg:grid-cols-[minmax(0,1fr)_300px] xl:grid-cols-[minmax(0,1fr)_350px]"}`}>
+            <div className={`grid min-w-0 items-start gap-4 ${purchaseMode ? "grid-cols-1 md:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]" : "gap-4 lg:grid-cols-[minmax(0,1.68fr)_minmax(0,1fr)]"}`}>
 
+            <div className={purchaseMode ? "contents" : "min-w-0 space-y-4 rounded-2xl bl-surface-frame p-4 sm:p-5 lg:col-start-1 lg:row-start-1"}>
               {/* Product information */}
-              <section className={`${panel} ${purchaseMode ? "space-y-3 md:col-start-1 md:row-start-1 md:row-span-2" : "space-y-5"}`}>
+              <section className={`${sectionPanel} ${purchaseMode ? "space-y-3 md:col-start-1 md:row-start-1 md:row-span-2" : "space-y-3"}`}>
                 <div className="flex items-center gap-2">
-                  <Package className="size-5 text-blue-600" />
+                  <Package className="size-5 text-bl-blue" />
 
-                  <h2 className="font-semibold">
-                    Product Information
+                  <h2 className="text-lg font-semibold leading-relaxed">
+                    ကုန်ပစ္စည်း အချက်အလက်
                   </h2>
                 </div>
 
-                <Field label="Product Master / အခြေခံစာရင်း">
+                <Field label="အခြေခံပစ္စည်းစာရင်း">
                   <ProductMasterSelect selected={form.master} disabled={masterPurchase || busy || imageBusy || Boolean(pendingProduct) || checking} onSelect={chooseMaster}/>
-                  <p className="text-xs text-neutral-500">{masterPurchase ? "Purchase မှ ရွေးထားသော Master ဖြစ်ပါသည်။" : "Master ရွေးပါက အမည်၊ ယူနစ်၊ အမျိုးအစားနှင့် ပုံကို အလိုအလျောက် ဖြည့်မည်။ မရွေးလျှင် Manual Create အတိုင်း ဆက်လုပ်နိုင်ပါသည်။"}</p>
+                  <p className="text-xs text-neutral-500">{masterPurchase ? "Purchase မှ ရွေးထားသော Master ဖြစ်ပါသည်။" : "အခြေခံပစ္စည်းရွေးလျှင် အမည်၊ ယူနစ်၊ အမျိုးအစားနှင့် ပုံကို အလိုအလျောက်ဖြည့်မည်။ သို့မဟုတ် ကိုယ်တိုင်ထည့်နိုင်ပါသည်။"}</p>
                 </Field>
                 <Field label="ကုန်ပစ္စည်းအမည် *">
                   <input
-                    aria-label="Product Name"
+                    aria-label="ကုန်ပစ္စည်းအမည်"
                     required
                     maxLength={255}
                     value={form.product_name}
@@ -1323,15 +1274,15 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                   />
                 </Field>
 
-                <div className="grid gap-4 md:grid-cols-2">
-                  <Field label="SKU / Product Code *">
+                <div className={purchaseMode?"grid gap-4 md:grid-cols-2":"grid gap-3 sm:grid-cols-2"}>
+                  <Field label="ပစ္စည်းကုဒ် *">
                     <div className="flex gap-2">
                       <input
-                        aria-label="SKU"
+                        aria-label="ပစ္စည်းကုဒ်"
                         required
                         maxLength={64}
                         value={form.sku}
-                        placeholder="Product Code"
+                        placeholder="ပစ္စည်းကုဒ်"
                         className={inputClass}
                         onChange={(event) =>
                           setField(
@@ -1343,8 +1294,8 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
 
                       <button
                         type="button"
-                        aria-label="Generate SKU"
-                        title="Generate SKU"
+                        aria-label="ပစ္စည်းကုဒ် ဖန်တီးရန်"
+                        title="ပစ္စည်းကုဒ် ဖန်တီးရန်"
                         className={buttonClass}
                         onClick={() =>
                           setField(
@@ -1358,17 +1309,17 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                     </div>
                   </Field>
 
-                  <Field label="Barcode">
-                    <div className="flex min-w-0 items-center gap-2">
+                  <Field label="ဘားကုဒ်">
+                    <div className="flex min-w-0 items-center gap-1.5">
                       <input
                         ref={barcodeInputRef}
-                        aria-label="Barcode"
+                        aria-label="ဘားကုဒ်"
                         autoCapitalize="none"
                         spellCheck={false}
                         autoComplete="off"
                         maxLength={64}
                         value={form.barcode}
-                        placeholder="Scan or enter barcode"
+                        placeholder="ဘားကုဒ်ဖတ်ပါ သို့မဟုတ် ထည့်ပါ"
                         className={inputClass}
                         onKeyDown={(event) => {
                           if (event.key === "Enter") {
@@ -1385,9 +1336,9 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
 
                       <button
                         type="button"
-                        title="Generate Barcode"
-                        aria-label="Generate Barcode"
-                        className={buttonClass}
+                        title="ဘားကုဒ်ဖန်တီးရန်"
+                        aria-label="ဘားကုဒ်ဖန်တီးရန်"
+                        className={buttonClass+" px-2"}
                         onClick={() =>
                           setField(
                             "barcode",
@@ -1400,22 +1351,23 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
 
                       <button
                         type="button"
-                        title="Scan manufacturer barcode with camera"
-                        aria-label="Scan Barcode with Camera"
-                        className="grid size-11 shrink-0 place-items-center rounded-lg bg-blue-500/10 text-blue-600 transition-colors hover:bg-blue-500/20 focus-visible:outline-2 focus-visible:outline-blue-500 disabled:opacity-50 dark:text-blue-400"
+                        title="မူလဘားကုဒ်ကို ကင်မရာဖြင့်ဖတ်ရန်"
+                        aria-label="ကင်မရာဖြင့် ဘားကုဒ်ဖတ်ရန်"
+                        className="grid size-11 shrink-0 place-items-center rounded-lg bg-blue-500/10 text-bl-blue transition-colors hover:bg-blue-500/20 focus-visible:outline-2 focus-visible:outline-blue-500 disabled:opacity-50 "
                         onClick={() => openBarcodeCamera({ kind: "single" })}
                       >
                         <Camera size={19} />
                       </button>
                     </div>
                     <p className="text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
-                      မူလ Barcode ရှိပါက Camera ဖြင့် ဖတ်ပါ သို့မဟုတ် ရိုက်ထည့်ပါ။ မရှိပါက Barcode Icon ဖြင့် ဖန်တီးပါ။
+                      မူလဘားကုဒ်ရှိပါက ကင်မရာဖြင့်ဖတ်ပါ သို့မဟုတ် ရိုက်ထည့်ပါ။ မရှိပါက ဘားကုဒ်ခလုတ်ဖြင့် ဖန်တီးပါ။
                     </p>
                   </Field>
                 </div>
 
-                <Field label="Category / အမျိုးအစား">
-                  {form.master ? <input aria-label="Product Category" readOnly value={`${form.master.categoryName} (${form.category})`} className={inputClass}/> : <CategorySelect
+                <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="အမျိုးအစား">
+                  {form.master ? <input aria-label="အမျိုးအစား" readOnly value={`${form.master.categoryName} (${form.category})`} className={inputClass}/> : <CategorySelect
                     value={form.category}
                     onChange={(value) =>
                       setField("category", value)
@@ -1424,8 +1376,8 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                 </Field>
 
                 {/* Unit */}
-                <Field label="Unit / ယူနစ် *">
-                  {form.master ? <input aria-label="Product Unit" readOnly value={form.unit} className={inputClass}/> : <UnitSelect
+                <Field label="ယူနစ် *">
+                  {form.master ? <input aria-label="ပစ္စည်းယူနစ်" readOnly value={form.unit} className={inputClass}/> : <UnitSelect
                     key="manual-unit"
                     required
                     value={form.unit}
@@ -1434,10 +1386,12 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                     }
                   />}
                 </Field>
+                </div>
 
-                <Field label="မှတ်ချက် / Note">
+                {purchaseMode && (
+                <Field label="မှတ်ချက်">
                   <textarea
-                    aria-label="Product Note"
+                    aria-label="ကုန်ပစ္စည်းမှတ်ချက်"
                     value={form.note}
                     placeholder="ကုန်ပစ္စည်းဆိုင်ရာ မှတ်ချက်..."
                     className={`${inputClass} resize-y py-3 ${purchaseMode ? "min-h-16" : "min-h-28"}`}
@@ -1449,32 +1403,128 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                     }
                   />
                 </Field>
+                )}
               </section>
 
+            {/* Pricing and inventory */}
+            <section className={`${sectionPanel} ${purchaseMode ? "space-y-3 md:col-start-2 md:row-start-2" : "space-y-3 border-t border-bl-border pt-3"}`}>
+              <div className="flex items-center gap-2">
+                <CircleDollarSign className="size-5 text-bl-blue" />
+
+                <h2 className="text-lg font-semibold leading-relaxed">
+                  ရောင်းဈေးနှင့် အဖွင့်လက်ကျန်
+                </h2>
+              </div>
+
+              <div className={`grid ${purchaseMode ? "grid-cols-2 gap-3" : "gap-4 sm:grid-cols-3"}`}>
+
+                {/* Selling price */}
+                <Field
+                  label={`${masterPurchase ? "ရောင်းဈေး · သတ်မှတ်ရန်ကျန်" : `ရောင်းဈေး / ${form.unit || "ယူနစ်"} *`} (${currency.currencySymbol})`}
+                >
+                  <CurrencyInput aria-label={`ရောင်းဈေး (${currency.currencySymbol})`} readOnly={masterPurchase} required value={form.product_price} placeholder={currency.currencyDecimalDigits ? "0.00" : "0"} className={`${inputClass} text-right tabular-nums`} onValueChange={value => setField("product_price", value)} />
+                </Field>
+
+                {/* Opening stock */}
+                <Field
+                  label={`အဖွင့်လက်ကျန် / ${form.unit || "ယူနစ်"}`}
+                >
+                  <input
+                    aria-label="အဖွင့်လက်ကျန်"
+                    readOnly={purchaseMode}
+                    required
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    step={openingStockStep(form.unit)}
+                    value={
+                      form.product_quantity_amount
+                    }
+                    className={`${inputClass} text-right tabular-nums`}
+                    onChange={(event) => {
+                      if (!purchaseMode) setField("product_quantity_amount", event.target.value);
+                    }}
+                  />
+                  {!purchaseMode && /^(ပြည်|pyi)$/iu.test(form.unit.trim()) && (
+                    <p className="text-xs text-neutral-500">
+                      {openingStockPrecision(form.unit) === 3
+                        ? "ဥပမာ 10.125 ပြည် · ဒသမ ၃ နေရာ"
+                        : "လက်ရှိ Backend အတွက် ဒသမ ၂ နေရာအထိသာ ထည့်နိုင်ပါသည်။"}
+                    </p>
+                  )}
+                </Field>
+
+                {/* Discount */}
+                <Field label="လျှော့ဈေး">
+                  <input
+                    aria-label="လျှော့ဈေး"
+                    readOnly={masterPurchase}
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={form.product_discount}
+                    className={`${inputClass} text-right tabular-nums`}
+                    onChange={(event) =>
+                      setField(
+                        "product_discount",
+                        event.target.value
+                      )
+                    }
+                  />
+                </Field>
+              </div>
+
+              {purchaseMode ? (
+                <p className="rounded-lg bg-blue-500/5 p-2 text-xs text-neutral-500 dark:bg-blue-500/10">ဝယ်ယူမှုအတည်ပြုပြီးမှ လက်ကျန်တိုးပါမည်။ {masterPurchase && "အတည်ပြုပြီးမှ ရောင်းဈေးသတ်မှတ်ပါ။"}</p>
+              ) : null}
+            </section>
+
+              {!purchaseMode && (
+                <div className="min-w-0 space-y-3">
+                <Field label="မှတ်ချက်">
+                  <textarea
+                    aria-label="ကုန်ပစ္စည်းမှတ်ချက်"
+                    value={form.note}
+                    placeholder="ကုန်ပစ္စည်းဆိုင်ရာ မှတ်ချက်..."
+                    className={`${inputClass} resize-y py-3 ${purchaseMode ? "min-h-16" : "min-h-20"}`}
+                    onChange={(event) =>
+                      setField(
+                        "note",
+                        event.target.value
+                      )
+                    }
+                  />
+                </Field>
+                <div className="flex flex-wrap justify-end gap-3 border-t border-bl-border pt-4">
+                  {formActions}
+                </div>
+                </div>
+              )}
+            </div>
               {/* Product image */}
-              <section className={`${panel} ${purchaseMode ? "space-y-2 md:col-start-2 md:row-start-1" : "space-y-4"}`}>
-                <h2 className="font-semibold">
-                  Product Image
+              <section className={`${sectionPanel} ${purchaseMode ? "space-y-2 md:col-start-2 md:row-start-1" : "space-y-3 rounded-2xl bl-surface-frame p-4 sm:p-5 lg:col-start-2 lg:row-start-1"}`}>
+                <h2 className="text-lg font-semibold leading-relaxed">
+                  ကုန်ပစ္စည်းပုံ
                 </h2>
 
                 <button
                   type="button"
-                  aria-label="Select product image"
+                  aria-label="ကုန်ပစ္စည်းပုံ ရွေးရန်"
                   style={purchaseMode ? { height: 120, maxHeight: 120, aspectRatio: "auto" } : undefined}
                   onClick={() =>
                     uploadRef.current?.click()
                   }
-                  className={`relative flex w-full items-center justify-center overflow-hidden rounded-xl border border-dashed border-neutral-300 bg-white/50 dark:border-white/15 dark:bg-white/5 ${purchaseMode ? "h-28 md:h-32" : "aspect-square"}`}
+                  className={`relative flex w-full items-center justify-center overflow-hidden rounded-xl border border-dashed border-bl-border bg-bl-field   ${purchaseMode ? "h-28 md:h-32" : "aspect-[16/10] min-h-40 max-h-[320px]"}`}
                 >
                   {imageBusy ? (
-                    <Loader2 className="size-8 animate-spin text-blue-600" />
+                    <Loader2 className="size-8 animate-spin text-bl-blue" />
                   ) : displayPreview ? (
                     /* eslint-disable-next-line @next/next/no-img-element */
                     <img
                       key={displayPreview}
                       src={displayPreview}
                       onError={() => { if (!preview) setFailedMasterImage(inheritedImage); }}
-                      alt="Product image preview"
+                      alt="ကုန်ပစ္စည်းပုံ နမူနာ"
                       className="h-full w-full object-contain"
                     />
                   ) : (
@@ -1482,7 +1532,7 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                       <ImagePlus className="mx-auto size-12" />
 
                       <p className="text-xs">
-                        Select product image
+                        ကုန်ပစ္စည်းပုံ ရွေးရန်
                       </p>
 
                       <p className="text-[10px]">
@@ -1492,11 +1542,11 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                   )}
                 </button>
 
-                {form.master && <p className="text-xs text-neutral-500">{image ? "Product-specific image · Master ပုံအစား အသစ်သုံးမည်" : inheritedImage ? "Master Image · Save လုပ်ချိန် Backend မှ ချိတ်ဆက်မည်" : "Master Image မရှိပါ။ ပုံအသစ် ထည့်နိုင်ပါသည်။"}</p>}
+                {form.master && <p className="text-xs text-neutral-500">{image ? "အခြေခံပုံအစား ပစ္စည်း၏ ကိုယ်ပိုင်ပုံအသစ် အသုံးပြုမည်" : inheritedImage ? "သိမ်းဆည်းချိန် အခြေခံပစ္စည်းပုံ ချိတ်ဆက်မည်" : "အခြေခံပုံမရှိပါ။ ပုံအသစ်ထည့်နိုင်ပါသည်။"}</p>}
                 {masterImageFailed && (
                   <div role="alert" className="space-y-2 rounded-lg bg-amber-500/10 p-2 text-xs text-amber-700 dark:text-amber-300">
-                    <p>Master Image ဖော်ပြ၍ မရပါ။ Backend image URL နှင့် browser Network ကို စစ်ဆေးပါ။</p>
-                    {inheritedImage && <button type="button" className={buttonClass} onClick={() => setFailedMasterImage("")}>Retry Image</button>}
+                    <p>အခြေခံပုံ ဖော်ပြ၍မရပါ။ ပုံလိပ်စာနှင့် ကွန်ရက်ကို စစ်ဆေးပါ။</p>
+                    {inheritedImage && <button type="button" className={buttonClass} onClick={() => setFailedMasterImage("")}>ပုံပြန်ရယူရန်</button>}
                   </div>
                 )}
 
@@ -1540,7 +1590,7 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                     }
                   >
                     <Upload size={16} />
-                    Upload
+                    ပုံတင်ရန်
                   </button>
 
                   <button
@@ -1551,13 +1601,13 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                     }
                   >
                     <Camera size={16} />
-                    Camera
+                    ကင်မရာ
                   </button>
 
                   {image && (
                     <button
                       type="button"
-                      aria-label="Remove image"
+                      aria-label="ပုံဖယ်ရှားရန်"
                       className={`${buttonClass} text-red-500`}
                       onClick={() => setImage(null)}
                     >
@@ -1568,167 +1618,53 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
 
                 <div className="space-y-2">
                   <h3 className="text-xs font-semibold">
-                    Barcode Preview
+                    ဘားကုဒ် နမူနာ
                   </h3>
 
                   <BarcodePreview
                     value={form.barcode}
                   />
                 </div>
+                {!purchaseMode && (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bl-selected px-3 py-3">
+                      <span className="text-sm font-medium">စုစုပေါင်းတန်ဖိုး (ခန့်မှန်း)</span>
+                      <strong className="break-words text-xl font-bold tabular-nums text-bl-blue sm:text-2xl">
+                        {parseMoneyInput(form.product_price,currency)!==null && validOpeningStock(form.product_quantity_amount,form.unit) ? formatMoney(retailStockValue) : "—"}
+                      </strong>
+                    </div>
+                    <section aria-label="သိမ်းမည့်ပစ္စည်း အနှစ်ချုပ်" className="rounded-xl border border-bl-border bg-bl-field p-3">
+                      <h3 className="mb-2 text-sm font-semibold">အနှစ်ချုပ်</h3>
+                      <dl className="divide-y divide-bl-border text-sm">
+                        <div className="flex items-center justify-between gap-3 py-2"><dt className="flex items-center gap-2 text-bl-muted"><Package size={16}/> ပစ္စည်းအမည်</dt><dd className="min-w-0 break-words text-right font-semibold">{form.product_name || "—"}</dd></div>
+                        <div className="flex items-center justify-between gap-3 py-2"><dt className="flex items-center gap-2 text-bl-muted"><Scale size={16}/> ယူနစ်</dt><dd className="font-semibold">{form.unit || "—"}</dd></div>
+                        <div className="flex items-center justify-between gap-3 py-2"><dt className="flex items-center gap-2 text-bl-muted"><CircleDollarSign size={16}/> ရောင်းဈေး</dt><dd className="font-semibold tabular-nums">{parseMoneyInput(form.product_price,currency)!==null ? formatMoney(Number(form.product_price)) : "—"}</dd></div>
+                        <div className="flex items-center justify-between gap-3 py-2"><dt className="flex items-center gap-2 text-bl-muted"><Boxes size={16}/> အဖွင့်လက်ကျန်</dt><dd className="font-semibold tabular-nums">{formatOpeningStock(form.product_quantity_amount, form.unit)} {form.unit}</dd></div>
+                      </dl>
+                    </section>
+                  </div>
+                )}
               </section>
 
-            {/* Pricing and inventory */}
-            <section className={`${panel} ${purchaseMode ? "space-y-3 md:col-start-2 md:row-start-2" : "space-y-5 lg:col-span-2"}`}>
-              <div className="flex items-center gap-2">
-                <CircleDollarSign className="size-5 text-blue-600" />
-
-                <h2 className="font-semibold">
-                  Pricing & Inventory
-                </h2>
-              </div>
-
-              <div className={`grid ${purchaseMode ? "grid-cols-2 gap-3" : "gap-4 sm:grid-cols-3"}`}>
-
-                {/* Selling price */}
-                <Field
-                  label={`${masterPurchase ? "Selling Price · Pending" : `ရောင်းဈေး / ${form.unit || "Unit"} *`} (${currency.currencySymbol})`}
-                >
-                  <CurrencyInput aria-label={`Selling Price (${currency.currencySymbol})`} readOnly={masterPurchase} required value={form.product_price} placeholder={currency.currencyDecimalDigits ? "0.00" : "0"} className={`${inputClass} text-right tabular-nums`} onValueChange={value => setField("product_price", value)} />
-                </Field>
-
-                {/* Opening stock */}
-                <Field
-                  label={`အဖွင့်လက်ကျန် / ${form.unit || "Unit"}`}
-                >
-                  <input
-                    aria-label="Opening Stock"
-                    readOnly={purchaseMode}
-                    required
-                    type="number"
-                    inputMode="decimal"
-                    min="0"
-                    step={openingStockStep(form.unit)}
-                    value={
-                      form.product_quantity_amount
-                    }
-                    className={`${inputClass} text-right tabular-nums`}
-                    onChange={(event) => {
-                      if (!purchaseMode) setField("product_quantity_amount", event.target.value);
-                    }}
-                  />
-                  {!purchaseMode && /^(ပြည်|pyi)$/iu.test(form.unit.trim()) && (
-                    <p className="text-xs text-neutral-500">
-                      {openingStockPrecision(form.unit) === 3
-                        ? "ဥပမာ 10.125 ပြည် · ဒသမ ၃ နေရာ"
-                        : "လက်ရှိ Backend အတွက် ဒသမ ၂ နေရာအထိသာ ထည့်နိုင်ပါသည်။"}
-                    </p>
-                  )}
-                </Field>
-
-                {/* Discount */}
-                <Field label="လျှော့ဈေး">
-                  <input
-                    aria-label="Discount"
-                    readOnly={masterPurchase}
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={form.product_discount}
-                    className={`${inputClass} text-right tabular-nums`}
-                    onChange={(event) =>
-                      setField(
-                        "product_discount",
-                        event.target.value
-                      )
-                    }
-                  />
-                </Field>
-              </div>
-
-              {purchaseMode ? (
-                <p className="rounded-lg bg-blue-500/5 p-2 text-xs text-neutral-500 dark:bg-blue-500/10">Purchase Confirm လုပ်မှ Stock တိုးပါမည်။ {masterPurchase && "ရောင်းဈေးကို Confirm ပြီးမှ သတ်မှတ်ပါ။"}</p>
-              ) : (
-              <div className="grid gap-3 sm:grid-cols-3">
-
-                <div className="rounded-xl bg-blue-500/5 p-4 dark:bg-blue-500/10">
-                  <div className="flex items-center gap-2 text-xs text-neutral-500">
-                    <Scale size={15} />
-                    Product Unit
-                  </div>
-
-                  <p className="mt-3 text-xl font-semibold text-blue-600 dark:text-blue-400">
-                    {form.unit || "—"}
-                  </p>
-                </div>
-
-                <div className="rounded-xl bg-emerald-500/5 p-4 dark:bg-emerald-500/10">
-                  <div className="flex items-center gap-2 text-xs text-neutral-500">
-                    <Boxes size={15} />
-                    Opening Stock
-                  </div>
-
-                  <p className="mt-3 text-xl font-semibold text-emerald-700 tabular-nums dark:text-emerald-400">
-                    {formatOpeningStock(form.product_quantity_amount, form.unit)}
-
-                    <span className="ml-2 text-xs">
-                      {form.unit}
-                    </span>
-                  </p>
-                </div>
-
-                <div className="rounded-xl bg-amber-500/5 p-4 dark:bg-amber-500/10">
-                  <div className="flex items-center gap-2 text-xs text-neutral-500">
-                    <CircleDollarSign size={15} />
-                    Retail Stock Value
-                  </div>
-
-                  <p className="mt-3 text-xl font-semibold text-amber-700 tabular-nums dark:text-amber-400">
-                    {formatMoney(
-                      retailStockValue
-                    )}
-                  </p>
-                </div>
-              </div>
-              )}
-            </section>
             </div>
           </fieldset>
           </div>
 
-          {/* Bottom actions */}
-          <div style={purchaseMode ? { flexShrink: 0, minWidth: 0, position: "relative", zIndex: 1 } : undefined} className={purchaseMode ? "grid shrink-0 grid-cols-[1fr_2fr] gap-3 border-t border-neutral-200 bg-white px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] dark:border-white/10 dark:bg-neutral-900 sm:flex sm:justify-end" : "flex flex-wrap justify-end gap-3 pb-8"}>
-            {props.mode === "purchase" ? (
-              <button type="button" disabled={busy || imageBusy || checking || Boolean(pendingProduct)} onClick={props.onCancel} className={buttonClass}>ပယ်ဖျက်မည်</button>
-            ) : (
-              <Link href="/dashboard/products" className={buttonClass}>Cancel</Link>
-            )}
-
-            <button
-              type="submit"
-              disabled={busy || imageBusy || checking || Boolean(pendingProduct)}
-              className={primaryButton}
-            >
-              {busy ? (
-                <Loader2 className="size-5 animate-spin" />
-              ) : (
-                <Save size={18} />
-              )}
-
-              {busy
-                ? "Saving Product..."
-                : purchaseMode ? "Create & Purchase" : "Create Product"}
-            </button>
-          </div>
+          {purchaseMode && (
+            <div style={{ flexShrink: 0, minWidth: 0, position: "relative", zIndex: 1 }} className="grid shrink-0 grid-cols-[1fr_2fr] gap-3 border-t border-bl-border bg-bl-surface px-4 pt-3 pb-[max(12px,env(safe-area-inset-bottom))] sm:flex sm:justify-end">
+              {formActions}
+            </div>
+          )}
         </form>
       ) : (
 
         /* Bulk Create */
-        <section className={`${panel} space-y-5`}>
+        <section className={`${horizonPanel} space-y-5`}>
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-semibold">
-                Bulk Product Create
+                ပစ္စည်းအများအပြား ထည့်ရန်
               </h2>
 
               <p className="mt-1 text-xs text-neutral-500">
@@ -1748,35 +1684,35 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
               }
             >
               <Plus size={17} />
-              Add Row
+              စာကြောင်းထည့်ရန်
             </button>
           </div>
 
           {/* Bulk summary */}
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-3 divide-x divide-bl-border border-y border-bl-border py-2  ">
             {[
               {
-                label: "Total Products",
+                label: "ပစ္စည်းစုစုပေါင်း",
                 value: rows.length,
               },
               {
-                label: "Saved",
+                label: "သိမ်းပြီး",
                 value: savedRows,
               },
               {
-                label: "Pending",
+                label: "သိမ်းရန်ကျန်",
                 value: pendingRows,
               },
             ].map((item) => (
               <div
                 key={item.label}
-                className="rounded-xl bg-blue-500/5 p-3 dark:bg-blue-500/10"
+                className="min-w-0 px-3 py-2 sm:px-5"
               >
                 <p className="text-xs text-neutral-500">
                   {item.label}
                 </p>
 
-                <p className="mt-2 text-xl font-semibold tabular-nums">
+                <p className="mt-2 text-[clamp(1.6rem,2.9vw,2.7rem)] font-medium tabular-nums">
                   {item.value}
                 </p>
               </div>
@@ -1785,22 +1721,22 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
 
           {/* Bulk table */}
           <div className="w-full min-w-0 overflow-x-auto">
-            <table className="w-full min-w-[1400px] text-sm">
+            <table className="w-full min-w-[1400px] border-collapse text-sm">
 
               <thead>
-                <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500 dark:border-white/10">
+                <tr className="border-y border-bl-border text-left text-xs text-[#455775]  dark:text-[#b8c9e1]">
                   {[
                     "#",
-                    "SKU",
-                    "Product Name",
-                    "Barcode",
-                    "Category",
-                    "Unit",
-                    "Price",
-                    "Stock",
-                    "Discount",
-                    "Status",
-                    "Action",
+                    "ပစ္စည်းကုဒ်",
+                    "ကုန်ပစ္စည်းအမည်",
+                    "ဘားကုဒ်",
+                    "အမျိုးအစား",
+                    "ယူနစ်",
+                    "ရောင်းဈေး",
+                    "လက်ကျန်",
+                    "လျှော့ဈေး",
+                    "အခြေအနေ",
+                    "လုပ်ဆောင်ရန်",
                   ].map((label) => (
                     <th
                       key={label}
@@ -1832,7 +1768,7 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                   return (
                     <tr
                       key={row.id}
-                      className="border-b border-neutral-100 align-top dark:border-white/5"
+                      className="border-b border-bl-border align-top hover:bg-white/25  hover:bg-bl-accent/40"
                     >
                       <td className="px-2 py-5 text-xs">
                         {index + 1}
@@ -1846,11 +1782,11 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                           {field === "product_name" ? (
                             <div className="min-w-64 space-y-2">
                               <ProductMasterSelect selected={row.master} disabled={disabled} onSelect={master => chooseRowMaster(row.id, master)}/>
-                              <input aria-label={`Product Name ${index + 1}`} disabled={disabled} readOnly={Boolean(row.master)} value={row.product_name} maxLength={255} className={inputClass} onChange={e => updateRow(row.id, "product_name", e.target.value)}/>
+                              <input aria-label={`ကုန်ပစ္စည်းအမည် ${index + 1}`} disabled={disabled} readOnly={Boolean(row.master)} value={row.product_name} maxLength={255} className={inputClass} onChange={e => updateRow(row.id, "product_name", e.target.value)}/>
                             </div>
                           ) : field === "unit" ? (
                             <div className="min-w-36">
-                              {row.master ? <input readOnly aria-label="Product Unit" value={row.unit} className={inputClass}/> : <UnitSelect
+                              {row.master ? <input readOnly aria-label="ပစ္စည်းယူနစ်" value={row.unit} className={inputClass}/> : <UnitSelect
                                 value={row.unit}
                                 disabled={disabled}
                                 onChange={(value) =>
@@ -1864,7 +1800,7 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                             </div>
                           ) : field === "category" ? (
                             <div className="min-w-36">
-                              {row.master ? <input readOnly aria-label="Product Category" value={row.master.categoryName} className={inputClass}/> : <CategorySelect
+                              {row.master ? <input readOnly aria-label="အမျိုးအစား" value={row.master.categoryName} className={inputClass}/> : <CategorySelect
                                 value={row.category}
                                 disabled={disabled}
                                 onChange={(value) =>
@@ -1880,7 +1816,7 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                             <div className="flex min-w-60 items-center gap-1.5">
                               <input
                                 id={`bulk-barcode-${row.id}`}
-                                aria-label={`Barcode ${index + 1}`}
+                                aria-label={`ဘားကုဒ် ${index + 1}`}
                                 disabled={disabled}
                                 value={row.barcode}
                                 autoComplete="off"
@@ -1891,11 +1827,11 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                                 onChange={event => updateRow(row.id, "barcode", event.target.value)}
                                 onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }}
                               />
-                              <button type="button" disabled={disabled} title="Generate Barcode" aria-label={`Generate Barcode ${index + 1}`} className="grid size-11 shrink-0 place-items-center rounded-lg bg-neutral-100 hover:bg-neutral-200 disabled:opacity-50 dark:bg-white/10 dark:hover:bg-white/15" onClick={() => updateRow(row.id, "barcode", generateBarcode())}><Barcode size={18}/></button>
-                              <button type="button" disabled={disabled} title="Scan Barcode with Camera" aria-label={`Scan Barcode ${index + 1} with Camera`} className="grid size-11 shrink-0 place-items-center rounded-lg bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 disabled:opacity-50 dark:text-blue-400" onClick={() => openBarcodeCamera({ kind: "bulk", id: row.id })}><Camera size={19}/></button>
+                              <button type="button" disabled={disabled} title="ဘားကုဒ်ဖန်တီးရန်" aria-label={`ဘားကုဒ် ဖန်တီးရန် ${index + 1}`} className="grid size-11 shrink-0 place-items-center rounded-lg bg-neutral-100 hover:bg-neutral-200 disabled:opacity-50 dark:bg-white/10 dark:hover:bg-white/15" onClick={() => updateRow(row.id, "barcode", generateBarcode())}><Barcode size={18}/></button>
+                              <button type="button" disabled={disabled} title="ကင်မရာဖြင့် ဘားကုဒ်ဖတ်ရန်" aria-label={`ဘားကုဒ် ကင်မရာဖြင့်ဖတ်ရန် ${index + 1}`} className="grid size-11 shrink-0 place-items-center rounded-lg bg-blue-500/10 text-bl-blue hover:bg-blue-500/20 disabled:opacity-50 " onClick={() => openBarcodeCamera({ kind: "bulk", id: row.id })}><Camera size={19}/></button>
                             </div>
                           ) : field === "product_price" ? (
-                            <CurrencyInput aria-label={`Selling Price (${currency.currencySymbol}) ${index + 1}`} disabled={disabled} value={row.product_price} className={`${inputClass} min-w-28`} onValueChange={value => updateRow(row.id, "product_price", value)} />
+                            <CurrencyInput aria-label={`ရောင်းဈေး (${currency.currencySymbol}) ${index + 1}`} disabled={disabled} value={row.product_price} className={`${inputClass} min-w-28`} onValueChange={value => updateRow(row.id, "product_price", value)} />
                           ) : (
                             <input
                               aria-label={`${field} ${index + 1}`}
@@ -1931,17 +1867,17 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                         {row.status === "success" ? (
                           <span className="inline-flex items-center gap-1 rounded-lg bg-emerald-500/10 px-3 py-2 text-xs text-emerald-600">
                             <CheckCircle2 size={15} />
-                            Saved
+                            သိမ်းပြီး
                           </span>
                         ) : row.status === "error" ? (
                           <p className="max-w-48 text-xs text-red-500">
                             {row.error}
                           </p>
                         ) : row.status === "saving" ? (
-                          <Loader2 className="size-5 animate-spin text-blue-600" />
+                          <Loader2 className="size-5 animate-spin text-bl-blue" />
                         ) : (
                           <span className="text-xs text-neutral-400">
-                            Pending
+                            သိမ်းရန်ကျန်
                           </span>
                         )}
                       </td>
@@ -1951,7 +1887,7 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
                         <button
                           type="button"
                           disabled={disabled}
-                          aria-label={`Remove row ${index + 1}`}
+                          aria-label={`စာကြောင်း ဖယ်ရှားရန် ${index + 1}`}
                           onClick={() =>
                             removeRow(row.id)
                           }
@@ -1968,7 +1904,7 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
 
             {rows.length === 0 && (
               <div className="py-12 text-center text-sm text-neutral-500">
-                Add Row ကိုနှိပ်ပြီး ပစ္စည်းထည့်ပါ။
+                စာကြောင်းထည့်ရန် ခလုတ်ကိုနှိပ်ပြီး ပစ္စည်းထည့်ပါ။
               </div>
             )}
           </div>
@@ -1979,7 +1915,7 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
               href="/dashboard/products"
               className={buttonClass}
             >
-              Products
+              ပစ္စည်းစာရင်း
             </Link>
 
             <button
@@ -1995,8 +1931,8 @@ export default function CreateProductForm(props: CreateProductFormProps = {}) {
               )}
 
               {busy
-                ? "Saving Products..."
-                : `Save Products (${pendingRows})`}
+                ? "ပစ္စည်းများ သိမ်းဆည်းနေပါသည်…"
+                : `ပစ္စည်းများ သိမ်းမည် (${pendingRows})`}
             </button>
           </div>
         </section>

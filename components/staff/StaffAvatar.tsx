@@ -34,7 +34,7 @@ export default function StaffAvatar({
         relative flex shrink-0
         items-center justify-center
         overflow-hidden rounded-full
-        bg-blue-500/10 text-blue-500
+        bg-bl-accent text-bl-blue
         ${className}
       `}
     >
@@ -48,7 +48,7 @@ export default function StaffAvatar({
           onError={() =>
             setFailedUrl(src ?? null)
           }
-          className="
+           className="
             h-full w-full
             object-cover
             object-center

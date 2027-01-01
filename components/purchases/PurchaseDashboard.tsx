@@ -205,6 +205,27 @@ function validPurchase(
    STATUS BADGE
 ======================================== */
 
+function statusLabel(status?: string | null): string {
+  switch (status) {
+    case "DRAFT": return "မူကြမ်း";
+    case "CONFIRMED": return "အတည်ပြုပြီး";
+    case "CANCELLED": return "ပယ်ဖျက်ပြီး";
+    case "PARTIALLY_RETURNED": return "တစ်စိတ်တစ်ပိုင်း ပြန်အပ်ပြီး";
+    case "RETURNED": return "ပြန်အပ်ပြီး";
+    case "UNPAID": return "မပေးချေရသေး";
+    case "PARTIAL": return "တစ်စိတ်တစ်ပိုင်း";
+    case "PAID": return "ပေးချေပြီး";
+    case "CASH": return "ငွေသား";
+    case "MOBILE_PAY": return "မိုဘိုင်းငွေပေးချေမှု";
+    case "BANK_TRANSFER": return "ဘဏ်ငွေလွှဲ";
+    default: return "မသိရသေး";
+  }
+}
+
+function currencyLabel(code: string): string {
+  return code === "MMK" ? "ကျပ်" : code === "THB" ? "ဘတ်" : code === "JPY" ? "ယန်း" : code;
+}
+
 function statusStyle(
   status?: string | null
 ) {
@@ -257,7 +278,7 @@ function StatusBadge({
         ${statusStyle(status)}
       `}
     >
-      {status || "UNKNOWN"}
+      {statusLabel(status)}
     </span>
   );
 }
@@ -267,7 +288,7 @@ function StatusBadge({
 ======================================== */
 
 function Loading({
-  label = "Loading...",
+  label = "ရယူနေပါသည်…",
 }: {
   label?: string;
 }) {
@@ -405,7 +426,7 @@ function PurchaseDialog({
           !Array.isArray(history)
         ) {
           throw new Error(
-            "Purchase Detail API response မမှန်ပါ။"
+            "ဝယ်ယူမှုအသေးစိတ် အချက်အလက် မမှန်ပါ။"
           );
         }
 
@@ -550,7 +571,7 @@ function PurchaseDialog({
         Array.isArray(result)
       ) {
         throw new PurchaseError(
-          "Payment response ကို အတည်မပြုနိုင်ပါ။",
+          "ငွေပေးချေမှု ရလဒ်ကို အတည်မပြုနိုင်ပါ။",
           true,
           502
         );
@@ -565,7 +586,7 @@ function PurchaseDialog({
       setNote("");
 
       setPaymentSuccess(
-        "Payment Request အောင်မြင်ပါသည်။ Payment History ကို စစ်ဆေးပါ။"
+        "ငွေပေးချေမှု အောင်မြင်ပါသည်။ ငွေပေးချေမှုမှတ်တမ်းကို စစ်ဆေးပါ။"
       );
 
       setReload((value) => value + 1);
@@ -586,7 +607,7 @@ function PurchaseDialog({
 
       setPaymentError(
         unknownResult
-          ? `${errorMessage(err)} မူလ Request ID ဖြင့်သာ Retry လုပ်ပါ။`
+          ? `${errorMessage(err)} မူလတောင်းဆိုမှုနံပါတ်ဖြင့်သာ ပြန်စမ်းပါ။`
           : errorMessage(err)
       );
 
@@ -642,18 +663,18 @@ function PurchaseDialog({
               id="purchase-detail-title"
               className="text-lg font-bold"
             >
-              Purchase Detail
+              ဝယ်ယူမှုအသေးစိတ်
             </h2>
 
             <p className="text-xs text-neutral-500">
               {purchase?.purchaseNo ||
-                `Purchase #${purchaseId}`}
+                `ဝယ်ယူစာရင်း #${purchaseId}`}
             </p>
           </div>
 
           <button
             type="button"
-            aria-label="Close detail"
+            aria-label="အသေးစိတ်ပိတ်ရန်"
             disabled={busy || uncertain}
             onClick={onClose}
             className={button}
@@ -674,7 +695,7 @@ function PurchaseDialog({
           <ErrorBox message={error} />
 
           {loading && (
-            <Loading label="Loading purchase..." />
+            <Loading label="ဝယ်ယူစာရင်း ရယူနေပါသည်…" />
           )}
 
           {!loading && error && (
@@ -686,7 +707,7 @@ function PurchaseDialog({
               }
             >
               <RefreshCw size={16} />
-              Retry
+              ပြန်စမ်းရန်
             </button>
           )}
 
@@ -708,7 +729,7 @@ function PurchaseDialog({
                 <div className="mt-4 grid grid-cols-2 gap-4 text-sm">
                   <div>
                     <p className="text-xs text-neutral-500">
-                      Supplier
+                      ပေးသွင်းသူ
                     </p>
 
                     <p className="mt-1 font-medium">
@@ -719,7 +740,7 @@ function PurchaseDialog({
 
                   <div>
                     <p className="text-xs text-neutral-500">
-                      Purchase Date
+                      ဝယ်ယူရက်
                     </p>
 
                     <p className="mt-1">
@@ -780,7 +801,7 @@ function PurchaseDialog({
 
                 <section className={`${panel} min-w-0`}>
                   <h3 className="font-semibold">
-                    Purchase Items
+                    ဝယ်ယူပစ္စည်းများ
                   </h3>
 
                   <div className="mt-3 divide-y divide-neutral-200 dark:divide-white/10">
@@ -795,7 +816,7 @@ function PurchaseDialog({
                         <div className="flex items-start justify-between gap-3">
                           <p className="min-w-0 break-words text-sm font-medium">
                             {item.productNameSnapshot ||
-                              `Product #${item.productId}`}
+                              `ပစ္စည်း #${item.productId}`}
                           </p>
 
                           <span className="shrink-0 text-xs text-neutral-500">
@@ -809,7 +830,7 @@ function PurchaseDialog({
 
                         <div className="flex justify-between gap-2 text-xs">
                           <span className="text-neutral-500">
-                            Unit Cost
+                            တစ်ယူနစ်ဝယ်ဈေး
                           </span>
 
                           <span>
@@ -822,7 +843,7 @@ function PurchaseDialog({
 
                         <div className="flex justify-between gap-2 text-xs">
                           <span className="text-neutral-500">
-                            Line Total
+                            ပစ္စည်းစုစုပေါင်း
                           </span>
 
                           <span className="font-semibold text-blue-600 dark:text-blue-400">
@@ -839,7 +860,7 @@ function PurchaseDialog({
 
                     {!purchase.items?.length && (
                       <p className="py-6 text-center text-xs text-neutral-500">
-                        Purchase items မရှိပါ။
+                        ဝယ်ယူပစ္စည်း မရှိပါ။
                       </p>
                     )}
                   </div>
@@ -857,7 +878,7 @@ function PurchaseDialog({
                       />
 
                       <h3 className="font-semibold">
-                        Supplier Payment
+                        ပေးသွင်းသူအား ငွေပေးချေမှု
                       </h3>
                     </div>
 
@@ -916,12 +937,12 @@ function PurchaseDialog({
                               )
                             }
                           >
-                            Pay Full Balance
+                            ကျန်ငွေအပြည့်ပေးချေရန်
                           </button>
 
                           <label className="block space-y-1">
                             <span className="text-xs text-neutral-500">
-                              Payment Method
+                              ငွေပေးချေမှုနည်းလမ်း
                             </span>
 
                             <select
@@ -934,22 +955,22 @@ function PurchaseDialog({
                               }
                             >
                               <option value="CASH">
-                                Cash
+                                ငွေသား
                               </option>
 
                               <option value="MOBILE_PAY">
-                                Mobile Payment
+                                မိုဘိုင်းငွေပေးချေမှု
                               </option>
 
                               <option value="BANK_TRANSFER">
-                                Bank Transfer
+                                ဘဏ်ငွေလွှဲ
                               </option>
                             </select>
                           </label>
 
                           <label className="block space-y-1">
                             <span className="text-xs text-neutral-500">
-                              Payment Date
+                              ငွေပေးချေရက်
                             </span>
 
                             <input
@@ -968,14 +989,14 @@ function PurchaseDialog({
 
                           <label className="block space-y-1">
                             <span className="text-xs text-neutral-500">
-                              Payment Reference
+                              ငွေပေးချေမှုရည်ညွှန်းနံပါတ်
                             </span>
 
                             <input
                               value={reference}
                               className={input}
                               maxLength={100}
-                              placeholder="Reference No."
+                              placeholder="ရည်ညွှန်းနံပါတ်"
                               onChange={(event) =>
                                 setReference(
                                   event.target.value
@@ -986,7 +1007,7 @@ function PurchaseDialog({
 
                           <label className="block space-y-1">
                             <span className="text-xs text-neutral-500">
-                              Note
+                              မှတ်ချက်
                             </span>
 
                             <textarea
@@ -1008,12 +1029,12 @@ function PurchaseDialog({
                             className="space-y-2 rounded-lg bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300"
                           >
                             <p>
-                              Payment အခြေအနေ မသေချာပါ။
-                              Request အသစ် မပြုလုပ်ပါနှင့်။
+                              ငွေပေးချေမှု အခြေအနေ မသေချာပါ။
+                              တောင်းဆိုမှုအသစ် မပြုလုပ်ပါနှင့်။
                             </p>
 
                             <p className="break-all">
-                              Request ID:{" "}
+                              တောင်းဆိုမှုနံပါတ်:{" "}
                               {requestRef.current?.requestId}
                             </p>
                           </div>
@@ -1038,9 +1059,9 @@ function PurchaseDialog({
                           )}
 
                           {busy
-                            ? "Saving..."
+                            ? "သိမ်းဆည်းနေပါသည်…"
                             : uncertain
-                              ? "Retry Original Payment"
+                              ? "မူလငွေပေးချေမှု ပြန်စမ်းရန်"
                               : "ငွေပေးချေမည်"}
                         </button>
                       </form>
@@ -1048,7 +1069,7 @@ function PurchaseDialog({
                       <p className="rounded-lg bg-neutral-500/5 p-3 text-xs text-neutral-500">
                         {outstanding === 0
                           ? "ပေးရန်ကျန်ငွေ မရှိပါ။"
-                          : "ဤ Purchase အတွက် ငွေပေးချေမှု ပြုလုပ်၍ မရသေးပါ။"}
+                          : "ဤဝယ်ယူမှုအတွက် ငွေပေးချေ၍ မရသေးပါ။"}
                       </p>
                     )}
                   </section>
@@ -1057,7 +1078,7 @@ function PurchaseDialog({
 
                   <section className={panel}>
                     <h3 className="font-semibold">
-                      Payment History
+                      ငွေပေးချေမှုမှတ်တမ်း
                     </h3>
 
                     <div className="mt-3 space-y-2">
@@ -1068,7 +1089,7 @@ function PurchaseDialog({
                         >
                           <div className="flex justify-between gap-2">
                             <span className="text-xs font-medium">
-                              {payment.paymentMethod}
+                              {statusLabel(payment.paymentMethod)}
                             </span>
 
                             <span className="text-sm font-semibold text-emerald-600 dark:text-emerald-400">
@@ -1085,7 +1106,7 @@ function PurchaseDialog({
 
                           {payment.paymentReference && (
                             <p className="mt-1 break-all text-xs text-neutral-500">
-                              Ref: {payment.paymentReference}
+                              ရည်ညွှန်းနံပါတ်: {payment.paymentReference}
                             </p>
                           )}
                         </div>
@@ -1093,7 +1114,7 @@ function PurchaseDialog({
 
                       {!payments.length && (
                         <p className="py-5 text-center text-xs text-neutral-500">
-                          Payment History မရှိသေးပါ။
+                          ငွေပေးချေမှုမှတ်တမ်း မရှိသေးပါ။
                         </p>
                       )}
                     </div>
@@ -1114,7 +1135,7 @@ function PurchaseDialog({
             className={button}
             onClick={onClose}
           >
-            Close
+            ပိတ်ရန်
           </button>
         </footer>
       </div>
@@ -1215,7 +1236,7 @@ export default function PurchaseDashboard() {
           Array.isArray(data)
         ) {
           throw new Error(
-            "Purchase Summary API response မမှန်ပါ။"
+            "ဝယ်ယူမှုအနှစ်ချုပ် အချက်အလက် မမှန်ပါ။"
           );
         }
 
@@ -1253,14 +1274,14 @@ export default function PurchaseDashboard() {
           const response = await api<unknown>(`suppliers?page=${p}&size=100`);
           if (!live) return;
           const body = response && typeof response === "object" && "content" in response ? response.content : response;
-          if (!Array.isArray(body)) throw new Error("Invalid supplier list");
+          if (!Array.isArray(body)) throw new Error("ပစ္စည်းပေးသွင်းသူစာရင်း မမှန်ပါ။");
           found.push(...body.filter((x): x is Supplier => !!x && Number.isSafeInteger(x.id) && x.id > 0 && typeof x.name === "string"));
           const totalPages = response && typeof response === "object" && "totalPages" in response ? response.totalPages : null;
           if (typeof totalPages !== "number" || p + 1 >= totalPages) break;
-          if (p === 9 && live) setSupplierError("Showing first 1,000 suppliers. Use search for other suppliers.");
+          if (p === 9 && live) setSupplierError("ပထမ ပေးသွင်းသူ 1,000 ဦးကိုသာ ပြထားပါသည်။ အခြားသူများကို ရှာဖွေပါ။");
         }
         if (live) setSuppliers([...new Map(found.map(x => [x.id,x])).values()]);
-      } catch { if (live) setSupplierError("Supplier list unavailable. Search by supplier name instead."); }
+      } catch { if (live) setSupplierError("ပေးသွင်းသူစာရင်း မရရှိပါ။ အမည်ဖြင့် ရှာဖွေပါ။"); }
     }
     setSupplierError("");
     void loadSuppliers();
@@ -1305,7 +1326,7 @@ export default function PurchaseDashboard() {
       )
     ) {
       setFilterError(
-        "From Date နှင့် To Date ကို စစ်ဆေးပါ။"
+        "စတင်ရက်နှင့် ပြီးဆုံးရက်ကို စစ်ဆေးပါ။"
       );
 
       setRows([]);
@@ -1377,7 +1398,7 @@ export default function PurchaseDashboard() {
           )
         ) {
           throw new Error(
-            "Purchase List API response မမှန်ပါ။"
+            "ဝယ်ယူစာရင်း အချက်အလက် မမှန်ပါ။"
           );
         }
 
@@ -1482,10 +1503,10 @@ export default function PurchaseDashboard() {
   }
 
   const metrics = [
-    { label: "ယခုလ ဝယ်ယူငွေ", subtitle: "Monthly spend", value: summary?.monthPurchaseTotal },
-    { label: "ယနေ့ ဝယ်ယူငွေ", subtitle: "Today purchases", value: summary?.todayPurchaseTotal },
-    { label: "ပေးချေပြီးငွေ", subtitle: "Payments made", value: summary?.paidAmount },
-    { label: "ပေးရန်ကျန်ငွေ", subtitle: "Outstanding", value: summary?.outstandingAmount },
+    { label: "ယခုလ ဝယ်ယူငွေ", subtitle: "ယခုလ ဝယ်ယူငွေ", value: summary?.monthPurchaseTotal },
+    { label: "ယနေ့ ဝယ်ယူငွေ", subtitle: "ယနေ့ ဝယ်ယူငွေ", value: summary?.todayPurchaseTotal },
+    { label: "ပေးချေပြီးငွေ", subtitle: "ပေးချေပြီးငွေ", value: summary?.paidAmount },
+    { label: "ပေးရန်ကျန်ငွေ", subtitle: "ပေးရန်ကျန်ငွေ", value: summary?.outstandingAmount },
   ];
 
   // Preserve the original summary validation. Missing or duplicate days are
@@ -1499,7 +1520,7 @@ export default function PurchaseDashboard() {
   const chartValid = series.length === 7 && rawSeries.length === 7 &&
     new Set(series.map(item => item.date)).size === 7;
   const chartWarning = !summaryLoading && summary && !chartValid
-    ? "Weekly Purchase Data မပြည့်စုံပါ။ Currency နှင့် API Response ကို စစ်ဆေးပါ။"
+    ? "အပတ်စဉ်ဝယ်ယူမှု အချက်အလက် မပြည့်စုံပါ။ ငွေကြေးနှင့် ဆာဗာအချက်အလက်ကို စစ်ဆေးပါ။"
     : "";
   const selectedDate = filters.fromDate && filters.fromDate === filters.toDate
     ? filters.fromDate : "";
@@ -1528,39 +1549,39 @@ export default function PurchaseDashboard() {
   const hasFilters = Object.values(filters).some(Boolean);
 
   return (
-    <div className="[--ph-ink:#101e37] [--ph-muted:#455775] [--ph-border:#a7bad8] [--ph-field:#e6efff] [--ph-hover:#cbdcf65c] [--ph-active:#c6dafb] [--ph-primary:#0649e8] [--ph-link:#0649dc] [--ph-card:#eff5ff] [--ph-amber:#a45b12] [--ph-green:#08774d] [--ph-line-start:#8e7bdb] dark:[--ph-ink:#f0f4fc] dark:[--ph-muted:#d2def0] dark:[--ph-border:#40536f] dark:[--ph-field:#142237] dark:[--ph-hover:#20375775] dark:[--ph-active:#203c61] dark:[--ph-link:#73b5ff] dark:[--ph-card:#142237] dark:[--ph-chart-grid:#263a54] dark:[--ph-amber:#f7bf61] dark:[--ph-green:#a1eab9] dark:[--ph-line-start:#baa0ff] relative mx-auto flex w-full min-w-0 max-w-[1840px] flex-col gap-0 text-[color:var(--ph-ink,#101e37)] tabular-nums [&_button]:touch-manipulation [&_a]:touch-manipulation [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-[color:var(--ph-link,#0649dc)] [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-[color:var(--ph-link,#0649dc)] [&_input:focus-visible]:outline-2 [&_input:focus-visible]:outline-[color:var(--ph-link,#0649dc)] [&_select:focus-visible]:outline-2 [&_select:focus-visible]:outline-[color:var(--ph-link,#0649dc)] [&_summary:focus-visible]:outline-2 [&_summary:focus-visible]:outline-[color:var(--ph-link,#0649dc)] [&_button:disabled]:cursor-not-allowed [&_button:disabled]:opacity-45 motion-reduce:[&_*]:transition-none">
+    <div lang="my" className="[--ph-ink:#101e37] [--ph-muted:#455775] [--ph-border:#a7bad8] [--ph-field:#e6efff] [--ph-hover:#cbdcf65c] [--ph-active:#c6dafb] [--ph-primary:#0649e8] [--ph-link:#0649dc] [--ph-card:#eff5ff] [--ph-amber:#a45b12] [--ph-green:#08774d] [--ph-line-start:#8e7bdb] dark:[--ph-ink:#f0f4fc] dark:[--ph-muted:#d2def0] dark:[--ph-border:#40536f] dark:[--ph-field:#142237] dark:[--ph-hover:#20375775] dark:[--ph-active:#203c61] dark:[--ph-link:#73b5ff] dark:[--ph-card:#142237] dark:[--ph-chart-grid:#263a54] dark:[--ph-amber:#f7bf61] dark:[--ph-green:#a1eab9] dark:[--ph-line-start:#baa0ff] relative mx-auto flex w-full min-w-0 max-w-[1840px] flex-col gap-0 text-[color:var(--ph-ink,#101e37)] tabular-nums [&_button]:touch-manipulation [&_a]:touch-manipulation [&_button:focus-visible]:outline-2 [&_button:focus-visible]:outline-offset-2 [&_button:focus-visible]:outline-[color:var(--ph-link,#0649dc)] [&_a:focus-visible]:outline-2 [&_a:focus-visible]:outline-[color:var(--ph-link,#0649dc)] [&_input:focus-visible]:outline-2 [&_input:focus-visible]:outline-[color:var(--ph-link,#0649dc)] [&_select:focus-visible]:outline-2 [&_select:focus-visible]:outline-[color:var(--ph-link,#0649dc)] [&_summary:focus-visible]:outline-2 [&_summary:focus-visible]:outline-[color:var(--ph-link,#0649dc)] [&_button:disabled]:cursor-not-allowed [&_button:disabled]:opacity-45 motion-reduce:[&_*]:transition-none">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-2 sm:pb-3">
-        <h1 className="font-[Georgia,serif] text-[clamp(2rem,3.2vw,2.9rem)] leading-[1.12] font-semibold tracking-tight">Purchases</h1>
+        <h1 className="font-[Georgia,serif] text-[clamp(2rem,3.2vw,2.9rem)] leading-normal font-semibold tracking-tight">ဝယ်ယူစာရင်း</h1>
         <div className="flex flex-wrap items-center gap-3 sm:gap-5">
-          <label className="flex min-h-11 items-center gap-2 font-[Georgia,serif] text-base" title="Filter history by month">
+          <label className="flex min-h-11 items-center gap-2 font-[Georgia,serif] text-base" title="လအလိုက် ဝယ်ယူစာရင်း စစ်ထုတ်ရန်">
             <CalendarDays size={20} />
-            <input aria-label="Purchase history month" type="month" value={selectedMonth} onChange={e => chooseMonth(e.target.value)} className="min-w-0 cursor-pointer bg-transparent px-1 py-1 dark:[color-scheme:dark]" />
+            <input aria-label="ဝယ်ယူစာရင်း လရွေးရန်" type="month" value={selectedMonth} onChange={e => chooseMonth(e.target.value)} className="min-w-0 cursor-pointer bg-transparent px-1 py-1 dark:[color-scheme:dark]" />
           </label>
           <span className="hidden h-7 w-px bg-[#a7bad8] sm:block dark:bg-[#40536f]"/>
-          <Link href="/dashboard/purchases/new" className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg bg-[#0750ed] px-4 font-medium text-white shadow-sm hover:bg-[#003ac5] dark:bg-linear-to-b dark:from-[#2378ff] dark:to-[#0750e8] dark:shadow-[0_4px_16px_#0750ed35] dark:hover:from-[#3987ff] active:scale-[.98]"><Plus size={19}/> New purchase</Link>
+          <Link href="/dashboard/purchases/new" className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-lg bg-[#0750ed] px-4 font-medium text-white shadow-sm hover:bg-[#003ac5] dark:bg-linear-to-b dark:from-[#2378ff] dark:to-[#0750e8] dark:shadow-[0_4px_16px_#0750ed35] dark:hover:from-[#3987ff] active:scale-[.98]"><Plus size={19}/> ဝယ်ယူစာရင်းအသစ်</Link>
         </div>
       </div>
 
       <ErrorBox message={summaryError} />
       <ErrorBox message={summary?.warning || ""} />
-      <section className="grid grid-cols-2 gap-y-4 border-y border-[color:var(--ph-border,#a7bad8)] py-5 sm:grid-cols-[1.15fr_repeat(3,minmax(0,1fr))] sm:gap-y-0" aria-label="Purchase financial summary">
+      <section className="grid grid-cols-2 gap-y-4 border-y border-[color:var(--ph-border,#a7bad8)] py-5 sm:grid-cols-[1.15fr_repeat(3,minmax(0,1fr))] sm:gap-y-0" aria-label="ဝယ်ယူမှု ငွေစာရင်းအနှစ်ချုပ်">
         {metrics.map((item,index) => (
           <div key={item.subtitle} className="min-w-0 px-3 even:border-l border-[color:var(--ph-border,#a7bad8)] sm:px-[clamp(15px,2.8vw,44px)] sm:[&:not(:first-child)]:border-l">
-            <p title={item.label} className="mb-2 text-[11px] font-semibold tracking-[.09em] uppercase sm:text-xs">{item.subtitle}</p>
+            <p title={item.label} className="mb-2 text-[11px] font-semibold tracking-normal leading-relaxed sm:text-xs">{item.subtitle}</p>
             {summaryLoading ? <div className="h-10 w-[85%] rounded bg-blue-300/30 motion-safe:animate-pulse"/> :
               <p className={`font-[Georgia,serif] font-medium tracking-tight leading-none ${index === 0 ? "text-[clamp(1.65rem,3.15vw,3.1rem)]" : "text-[clamp(1.4rem,2.45vw,2.45rem)]"} ${index === 3 ? "text-[#a45b12] dark:text-[#f5a746]" : ""}`}>
-                {ledgerNumber(item.value,currency)} <span className="inline-block text-[.51em] tracking-normal">{currency}</span>
+                {ledgerNumber(item.value,currency)} <span className="inline-block text-[.51em] tracking-normal">{currencyLabel(currency)}</span>
               </p>}
           </div>
         ))}
       </section>
 
       <div className="flex flex-wrap items-center justify-between border-b border-[color:var(--ph-border,#a7bad8)] sm:gap-3">
-        <nav className="flex items-stretch [&>button]:relative [&>button]:min-h-11 [&>button]:px-4 [&>button]:py-[9px] [&>button]:font-[Georgia,serif] [&>button]:text-base [&>button]:font-semibold" aria-label="Purchase navigation">
+        <nav className="flex items-stretch [&>button]:relative [&>button]:min-h-11 [&>button]:px-4 [&>button]:py-[9px] [&>button]:font-[Georgia,serif] [&>button]:text-base [&>button]:font-semibold" aria-label="ဝယ်ယူမှု အပိုင်းများ">
           {([
-            { id: "overview", label: "Overview" },
-            { id: "history", label: "History" },
-            { id: "payments", label: "Payments" },
+            { id: "overview", label: "အနှစ်ချုပ်" },
+            { id: "history", label: "ဝယ်ယူမှတ်တမ်း" },
+            { id: "payments", label: "ငွေပေးချေမှု" },
           ] as const).map(item => (
             <button key={item.id} type="button" aria-pressed={tab === item.id}
               onClick={() => changeTab(item.id)} className={tab === item.id ? "text-[color:var(--ph-link,#0649dc)]" : "text-[color:var(--ph-muted,#455775)] hover:text-[color:var(--ph-link,#0649dc)]"}>
@@ -1572,9 +1593,9 @@ export default function PurchaseDashboard() {
           ))}
         </nav>
         <details className="relative z-20">
-          <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1 px-2 text-xs [&::-webkit-details-marker]:hidden"><MoreHorizontal size={20}/><span className="sr-only">Purchase resources</span></summary>
+          <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1 px-2 text-xs [&::-webkit-details-marker]:hidden"><MoreHorizontal size={20}/><span className="sr-only">ဝယ်ယူမှုဆိုင်ရာ စာရင်းများ</span></summary>
           <div className="absolute right-0 z-20 grid w-40 gap-2 rounded-lg border border-[#a7bad8] bg-[#eff5ff] p-3 text-sm shadow-lg dark:border-[#40536f] dark:bg-[#142237]">
-            <Link href="/dashboard/products">Products</Link><Link href="/dashboard/products/categories">Categories</Link><Link href="/dashboard/products/masters">Masters</Link>
+            <Link href="/dashboard/products">ပစ္စည်းများ</Link><Link href="/dashboard/products/categories">အမျိုးအစားများ</Link><Link href="/dashboard/products/masters">အခြေခံစာရင်းများ</Link>
           </div>
         </details>
       </div>
@@ -1585,12 +1606,12 @@ export default function PurchaseDashboard() {
             {PAYMENT_STATUSES.map(status => (
               <button key={status} type="button" aria-pressed={filters.paymentStatus === status}
                 className={filters.paymentStatus === status ? "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap transition active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-45 border-[color:var(--ph-link,#0649dc)] bg-[color:var(--ph-active,#c6dafb)] text-[color:var(--ph-link,#0649dc)]" : "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap transition active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-45 border-[color:var(--ph-border,#a7bad8)] bg-[color:var(--ph-field,#e6efff)] text-[color:var(--ph-ink,#101e37)] hover:bg-[color:var(--ph-active,#c6dafb)]"}
-                onClick={() => updateFilter("paymentStatus", status)}>{status}</button>
+                onClick={() => updateFilter("paymentStatus", status)}>{statusLabel(status)}</button>
             ))}
             <button type="button" className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap transition active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-45 border-[color:var(--ph-border,#a7bad8)] bg-[color:var(--ph-field,#e6efff)] text-[color:var(--ph-ink,#101e37)] hover:bg-[color:var(--ph-active,#c6dafb)]" onClick={() => {
               setPage(0);
               setFilters(current => ({ ...current, status: "", paymentStatus: "" }));
-            }}>All payments</button>
+            }}>ငွေပေးချေမှုအားလုံး</button>
           </div>}
 
           <form className="flex flex-col gap-[7px]" onSubmit={event => {
@@ -1598,46 +1619,46 @@ export default function PurchaseDashboard() {
             updateFilter("search", query.trim());
           }}>
             <div className="flex flex-wrap items-center gap-2 lg:gap-3">
-              <h2 className="mr-auto font-[Georgia,serif] text-[clamp(1.15rem,1.65vw,1.55rem)] font-semibold tracking-tight">{tab === "payments" ? "Purchase Payments" : "Purchase History"}</h2>
+              <h2 className="mr-auto font-[Georgia,serif] text-[clamp(1.15rem,1.65vw,1.55rem)] font-semibold tracking-tight">{tab === "payments" ? "ငွေပေးချေမှုမှတ်တမ်း" : "ဝယ်ယူမှုမှတ်တမ်း"}</h2>
               <div className="flex min-w-[155px] flex-1 items-center rounded-lg border border-[color:var(--ph-border,#a7bad8)] bg-white/20 px-2.5 focus-within:ring-1 focus-within:ring-blue-500 dark:bg-[#142237]/90">
-                <button type="submit" aria-label="Search purchases" className="grid size-8 shrink-0 place-items-center"><Search size={17}/></button>
-                <input aria-label="Search purchases" placeholder="Search purchases, supplier..." value={query} onChange={e => setQuery(e.target.value)} className="min-h-9 w-full min-w-0 bg-transparent text-xs outline-none placeholder:text-slate-600 dark:placeholder:text-[#b8c9e1]"/>
+                <button type="submit" aria-label="ဝယ်ယူစာရင်း ရှာရန်" className="grid size-8 shrink-0 place-items-center"><Search size={17}/></button>
+                <input aria-label="ဝယ်ယူစာရင်း ရှာရန်" placeholder="စာရင်း၊ ပေးသွင်းသူ ရှာရန်…" value={query} onChange={e => setQuery(e.target.value)} className="min-h-9 w-full min-w-0 bg-transparent text-xs outline-none placeholder:text-slate-600 dark:placeholder:text-[#b8c9e1]"/>
               </div>
-              <select ref={supplierRef} aria-label="Filter supplier" value={filters.supplierId} onChange={e => updateFilter("supplierId",e.target.value)} className="min-h-9 max-w-[165px] rounded-lg border border-[color:var(--ph-border,#a7bad8)] bg-white/20 px-2 text-xs dark:bg-[#142237]">
-                <option value="">All suppliers</option>
+              <select ref={supplierRef} aria-label="ပေးသွင်းသူ ရွေးရန်" value={filters.supplierId} onChange={e => updateFilter("supplierId",e.target.value)} className="min-h-9 max-w-[165px] rounded-lg border border-[color:var(--ph-border,#a7bad8)] bg-white/20 px-2 text-xs dark:bg-[#142237]">
+                <option value="">ပေးသွင်းသူအားလုံး</option>
                 {suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
               <label className="flex min-h-9 items-center gap-1 rounded-lg border border-[color:var(--ph-border,#a7bad8)] bg-white/20 px-2 text-xs dark:bg-[#142237]">
-                <CalendarDays size={16}/><input type="date" aria-label="From date" title="Start date" value={filters.fromDate} onChange={e => updateFilter("fromDate",e.target.value)} className="w-[105px] bg-transparent dark:[color-scheme:dark]"/>
-                <span>–</span><input type="date" aria-label="To date" title="End date" value={filters.toDate} onChange={e => updateFilter("toDate",e.target.value)} className="w-[105px] bg-transparent dark:[color-scheme:dark]"/>
+                <CalendarDays size={16}/><input type="date" aria-label="စတင်ရက်" title="စတင်ရက်" value={filters.fromDate} onChange={e => updateFilter("fromDate",e.target.value)} className="w-[105px] bg-transparent dark:[color-scheme:dark]"/>
+                <span>–</span><input type="date" aria-label="ပြီးဆုံးရက်" title="ပြီးဆုံးရက်" value={filters.toDate} onChange={e => updateFilter("toDate",e.target.value)} className="w-[105px] bg-transparent dark:[color-scheme:dark]"/>
               </label>
             </div>
             {supplierError && <p className="text-xs text-amber-800 dark:text-amber-300">{supplierError}</p>}
             <details className="text-[color:var(--ph-muted,#455775)] [&>summary]:flex [&>summary]:min-h-8 [&>summary]:w-fit [&>summary]:cursor-pointer [&>summary]:list-none [&>summary]:items-center [&>summary]:gap-2 [&>summary]:rounded-lg [&>summary]:border [&>summary]:border-[color:var(--ph-border,#a7bad8)] [&>summary]:bg-[color:var(--ph-field,#e6efff)] [&>summary]:px-2.5 [&>summary]:text-xs [&>summary::-webkit-details-marker]:hidden [&>summary]:after:content-['+'] [&[open]>summary]:after:content-['−']">
-              <summary><Filter size={15} /> Filters{hasFilters ? " (active)" : ""}</summary>
+              <summary><Filter size={15} /> စစ်ထုတ်ရန်{hasFilters ? " (အသုံးပြုထားသည်)" : ""}</summary>
               <div className="mt-2 grid grid-cols-2 gap-2 [&>label]:flex [&>label]:min-w-0 [&>label]:flex-col [&>label]:gap-1 [&>label]:text-[11px]">
-                <label>Purchase status
+                <label>ဝယ်ယူမှုအခြေအနေ
                   <select className="block min-h-11 w-full min-w-0 rounded-lg border border-[color:var(--ph-border,#a7bad8)] bg-[color:var(--ph-field,#e6efff)] px-2.5 py-2 text-xs text-[color:var(--ph-ink,#101e37)] placeholder:text-[color:var(--ph-muted,#455775)] dark:[color-scheme:dark] [&>option]:bg-[color:var(--ph-card,#eff5ff)] [&>option]:text-[color:var(--ph-ink,#101e37)]" value={filters.status}
                     onChange={event => updateFilter("status", event.target.value)}>
-                    <option value="">All status</option>
-                    {PURCHASE_STATUSES.map(status => <option key={status} value={status}>{status}</option>)}
+                    <option value="">အခြေအနေအားလုံး</option>
+                    {PURCHASE_STATUSES.map(status => <option key={status} value={status}>{statusLabel(status)}</option>)}
                   </select>
                 </label>
-                <label>Payment status
+                <label>ငွေပေးချေမှုအခြေအနေ
                   <select className="block min-h-11 w-full min-w-0 rounded-lg border border-[color:var(--ph-border,#a7bad8)] bg-[color:var(--ph-field,#e6efff)] px-2.5 py-2 text-xs text-[color:var(--ph-ink,#101e37)] placeholder:text-[color:var(--ph-muted,#455775)] dark:[color-scheme:dark] [&>option]:bg-[color:var(--ph-card,#eff5ff)] [&>option]:text-[color:var(--ph-ink,#101e37)]" value={filters.paymentStatus}
                     onChange={event => updateFilter("paymentStatus", event.target.value)}>
-                    <option value="">All payments</option>
-                    {PAYMENT_STATUSES.map(status => <option key={status} value={status}>{status}</option>)}
+                    <option value="">ငွေပေးချေမှုအားလုံး</option>
+                    {PAYMENT_STATUSES.map(status => <option key={status} value={status}>{statusLabel(status)}</option>)}
                   </select>
                 </label>
 
               </div>
             </details>
           </form>
-          {hasFilters && <button type="button" onClick={resetFilters} className="w-fit text-xs font-medium text-blue-700 dark:text-blue-300"><X size={12} className="mr-1 inline"/>Reset filters</button>}
+          {hasFilters && <button type="button" onClick={resetFilters} className="w-fit text-xs font-medium text-blue-700 dark:text-blue-300"><X size={12} className="mr-1 inline"/>စစ်ထုတ်မှုရှင်းရန်</button>}
           {hasFilters && <p className="text-xs leading-normal text-[color:var(--ph-muted,#455775)] wrap-anywhere">
-            {[filters.search, filters.status, filters.paymentStatus, filters.fromDate && `From ${filters.fromDate}`,
-              filters.toDate && `To ${filters.toDate}`].filter(Boolean).join(" · ")}
+            {[filters.search, filters.status && statusLabel(filters.status), filters.paymentStatus && statusLabel(filters.paymentStatus), filters.fromDate && `မှ ${filters.fromDate}`,
+              filters.toDate && `အထိ ${filters.toDate}`].filter(Boolean).join(" · ")}
           </p>}
 
           <ErrorBox message={filterError} />
@@ -1647,22 +1668,22 @@ export default function PurchaseDashboard() {
             <button type="button" aria-label="ပိတ်ရန်" onClick={() => setDeleteNotice("")}><X size={16}/></button>
           </div>}
 
-          {loading ? <Loading label="Loading purchases..." /> : (
-              <div className="w-full min-w-0 overflow-x-auto focus-visible:outline-2 focus-visible:outline-[color:var(--ph-link,#0649dc)]" tabIndex={0} role="region" aria-label="Purchase history table">
-                <table className="w-full min-w-[650px] border-collapse text-left text-[13px] sm:min-w-[640px] [&_th]:border-b [&_th]:border-[color:var(--ph-border,#a7bad8)] [&_th]:px-2 [&_th]:py-[11px] [&_th]:text-[11px] [&_th]:font-bold [&_th]:tracking-[.035em] [&_th]:whitespace-nowrap [&_th]:text-[color:var(--ph-muted,#455775)] [&_th]:uppercase [&_td]:border-b [&_td]:border-[color:var(--ph-border,#a7bad8)] [&_td]:px-2 [&_td]:py-[5px] [&_td]:align-middle [&_tr:hover_td]:bg-[color:var(--ph-hover,#cbdcf65c)]">
+          {loading ? <Loading label="ဝယ်ယူစာရင်း ရယူနေပါသည်…" /> : (
+              <div className="w-full min-w-0 overflow-x-auto focus-visible:outline-2 focus-visible:outline-[color:var(--ph-link,#0649dc)]" tabIndex={0} role="region" aria-label="ဝယ်ယူမှုမှတ်တမ်းဇယား">
+                <table className="w-full min-w-[650px] border-collapse text-left text-[13px] sm:min-w-[640px] [&_th]:border-b [&_th]:border-[color:var(--ph-border,#a7bad8)] [&_th]:px-2 [&_th]:py-[11px] [&_th]:text-[11px] [&_th]:font-bold [&_th]:tracking-normal leading-relaxed [&_th]:whitespace-nowrap [&_th]:text-[color:var(--ph-muted,#455775)] [&_th]:uppercase [&_td]:border-b [&_td]:border-[color:var(--ph-border,#a7bad8)] [&_td]:px-2 [&_td]:py-[5px] [&_td]:align-middle [&_tr:hover_td]:bg-[color:var(--ph-hover,#cbdcf65c)]">
                   <thead><tr>
-                    <th>Purchase ID</th><th>Supplier</th>
-                    <th className="text-right whitespace-nowrap">Total ({currency})</th>
-                    <th className="text-right whitespace-nowrap">Paid ({currency})</th>
-                    <th className="text-right whitespace-nowrap">Balance ({currency})</th>
-                    <th>Status</th><th>Action</th>
+                    <th>စာရင်းနံပါတ်</th><th>ပေးသွင်းသူ</th>
+                    <th className="text-right whitespace-nowrap">စုစုပေါင်း ({currencyLabel(currency)})</th>
+                    <th className="text-right whitespace-nowrap">ပေးချေပြီး ({currencyLabel(currency)})</th>
+                    <th className="text-right whitespace-nowrap">ပေးရန်ကျန် ({currencyLabel(currency)})</th>
+                    <th>အခြေအနေ</th><th>လုပ်ဆောင်ရန်</th>
                   </tr></thead>
                   <tbody>
                     {!rows.length && <tr><td colSpan={7}>
                       {!error && !filterError && <div className="flex min-h-[255px] flex-col items-center justify-center gap-3 text-[color:var(--ph-muted,#455775)]">
                         <ShoppingBag size={28}/>
                         <p>ကိုက်ညီသော ဝယ်ယူစာရင်း မရှိပါ။</p>
-                        <Link href="/dashboard/purchases/new" className="inline-flex min-h-10 items-center gap-1 rounded-lg bg-[#0750ed] px-4 text-xs font-medium text-white"><Plus size={17}/> New purchase</Link>
+                        <Link href="/dashboard/purchases/new" className="inline-flex min-h-10 items-center gap-1 rounded-lg bg-[#0750ed] px-4 text-xs font-medium text-white"><Plus size={17}/> ဝယ်ယူစာရင်းအသစ်</Link>
                       </div>}
                     </td></tr>}
 
@@ -1676,22 +1697,22 @@ export default function PurchaseDashboard() {
                           <span className="block text-[10px] leading-normal whitespace-nowrap text-[color:var(--ph-muted,#455775)]">{purchase.purchaseDate || "—"}</span>
                         </td>
                         <td className="max-w-40 wrap-anywhere">{purchase.supplierNameSnapshot || "—"}</td>
-                        <td className="text-right whitespace-nowrap">{ledgerNumber(purchase.grandTotal, purchase.currency)}{purchase.currency !== currency ? " " + purchase.currency : ""}</td>
-                        <td className="text-right whitespace-nowrap">{ledgerNumber(purchase.paidAmount, purchase.currency)}{purchase.currency !== currency ? " " + purchase.currency : ""}</td>
+                        <td className="text-right whitespace-nowrap">{ledgerNumber(purchase.grandTotal, purchase.currency)}{purchase.currency !== currency ? " " + currencyLabel(purchase.currency) : ""}</td>
+                        <td className="text-right whitespace-nowrap">{ledgerNumber(purchase.paidAmount, purchase.currency)}{purchase.currency !== currency ? " " + currencyLabel(purchase.currency) : ""}</td>
                         <td className="text-right whitespace-nowrap">
                           <span className={(readAmount(purchase.outstandingAmount) ?? 0) > 0 ? "font-semibold text-[color:var(--ph-amber,#a45b12)]" : ""}>
-                            {ledgerNumber(purchase.outstandingAmount, purchase.currency)}{purchase.currency !== currency ? " " + purchase.currency : ""}
+                            {ledgerNumber(purchase.outstandingAmount, purchase.currency)}{purchase.currency !== currency ? " " + currencyLabel(purchase.currency) : ""}
                           </span>
                         </td>
                         <td><div className="flex flex-col items-start gap-[3px]">
                           {purchase.status === "CONFIRMED" ?
-                            <span className={`rounded-md px-2 py-1 text-[11px] font-medium whitespace-nowrap ${purchase.paymentStatus === "PAID" ? "bg-[#d8efd0] text-[#205a32] dark:bg-[#204e3f] dark:text-[#d9f7e4]" : purchase.paymentStatus === "PARTIAL" ? "bg-[#c8ddfb] text-[#194786] dark:bg-[#24446c] dark:text-[#e2efff]" : "bg-[#f5e4bd] text-[#835011] dark:bg-[#5c482d] dark:text-[#ffe9ba]"}`}>{purchase.paymentStatus === "PAID" ? "Paid" : purchase.paymentStatus === "PARTIAL" ? "Partial" : "Outstanding"}</span>
+                            <span className={`rounded-md px-2 py-1 text-[11px] font-medium whitespace-nowrap ${purchase.paymentStatus === "PAID" ? "bg-[#d8efd0] text-[#205a32] dark:bg-[#204e3f] dark:text-[#d9f7e4]" : purchase.paymentStatus === "PARTIAL" ? "bg-[#c8ddfb] text-[#194786] dark:bg-[#24446c] dark:text-[#e2efff]" : "bg-[#f5e4bd] text-[#835011] dark:bg-[#5c482d] dark:text-[#ffe9ba]"}`}>{purchase.paymentStatus === "PAID" ? "ပေးချေပြီး" : purchase.paymentStatus === "PARTIAL" ? "တစ်စိတ်တစ်ပိုင်း" : "ပေးရန်ကျန်ငွေ"}</span>
                             : <StatusBadge status={purchase.status}/>}
                           {purchase.status !== "CONFIRMED" && <StatusBadge status={purchase.paymentStatus}/>}
                         </div></td>
                         <td><div className="flex justify-end gap-1">
                           <button type="button" className="inline-flex size-11 items-center justify-center rounded-lg text-[color:var(--ph-link,#0649dc)] transition hover:bg-[color:var(--ph-active,#c6dafb)] active:scale-[.97]"
-                            title="View purchase" aria-label={`View purchase ${purchase.id}`}
+                            title="ဝယ်ယူမှုကြည့်ရန်" aria-label={`ဝယ်ယူမှုကြည့်ရန် ${purchase.id}`}
                             onClick={() => setSelectedId(purchase.id)}>
                             {tab === "payments" ? <Wallet size={18}/> : <MoreHorizontal size={19}/>}
                           </button>
@@ -1713,10 +1734,10 @@ export default function PurchaseDashboard() {
             )}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <button type="button" disabled={loading || page === 0} className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap transition active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-45 border-[color:var(--ph-border,#a7bad8)] bg-[color:var(--ph-field,#e6efff)] text-[color:var(--ph-ink,#101e37)] hover:bg-[color:var(--ph-active,#c6dafb)]"
-              onClick={() => setPage(value => Math.max(0, value - 1))}><ChevronLeft size={17}/> Previous</button>
-            <p className="text-xs leading-normal text-[color:var(--ph-muted,#455775)]">{pages ? `Page ${page + 1} / ${pages}` : "No records"}</p>
+              onClick={() => setPage(value => Math.max(0, value - 1))}><ChevronLeft size={17}/> ယခင်</button>
+            <p className="text-xs leading-normal text-[color:var(--ph-muted,#455775)]">{pages ? `စာမျက်နှာ ${page + 1} / ${pages}` : "စာရင်းမရှိပါ"}</p>
             <button type="button" disabled={loading || page + 1 >= pages} className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap transition active:scale-[.97] disabled:cursor-not-allowed disabled:opacity-45 border-[color:var(--ph-border,#a7bad8)] bg-[color:var(--ph-field,#e6efff)] text-[color:var(--ph-ink,#101e37)] hover:bg-[color:var(--ph-active,#c6dafb)]"
-              onClick={() => setPage(value => value + 1)}>Next <ChevronRight size={17}/></button>
+              onClick={() => setPage(value => value + 1)}>နောက်တစ်မျက်နှာ <ChevronRight size={17}/></button>
           </div>
         </section>
 
@@ -1724,25 +1745,25 @@ export default function PurchaseDashboard() {
           <section className="flex min-w-0 flex-col gap-2.5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="font-[Georgia,Times_New_Roman,serif] font-semibold tracking-tight text-[clamp(1.05rem,1.6vw,1.35rem)] leading-[1.3]">Binhlaig Glass Horizon</h2>
-                <p className="text-xs leading-normal text-[color:var(--ph-muted,#455775)]">Last 7 days · {currency}</p>
+                <h2 className="font-[Georgia,Times_New_Roman,serif] font-semibold tracking-tight text-[clamp(1.05rem,1.6vw,1.35rem)] leading-[1.3]">ဝယ်ယူငွေ အခြေအနေပြဇယား</h2>
+                <p className="text-xs leading-normal text-[color:var(--ph-muted,#455775)]">နောက်ဆုံး 7 ရက် · {currencyLabel(currency)}</p>
               </div>
             </div>
             <ErrorBox message={chartWarning} />
-            {summaryLoading ? <Loading label="Loading chart..." /> :
+            {summaryLoading ? <Loading label="ဇယား ရယူနေပါသည်…" /> :
               chartValid ? <PurchaseHorizonChart data={series} currency={currency}
-                selectedDate={selectedDate} formatAmount={value => ledgerNumber(value, currency) + " " + currency}
+                selectedDate={selectedDate} formatAmount={value => ledgerNumber(value, currency) + " " + currencyLabel(currency)}
                 onSelectDate={selectDate} /> :
-              <p className="text-xs leading-normal text-[color:var(--ph-muted,#455775)]">Weekly data မရရှိသေးပါ။</p>}
+              <p className="text-xs leading-normal text-[color:var(--ph-muted,#455775)]">အပတ်စဉ် အချက်အလက် မရရှိသေးပါ။</p>}
           </section>
           <section className="flex min-w-0 flex-col gap-2.5 border-t border-[color:var(--ph-border,#a7bad8)] pt-3 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-4 min-[1100px]:border-t min-[1100px]:border-l-0 min-[1100px]:pt-[15px] min-[1100px]:pl-0">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="font-[Georgia,Times_New_Roman,serif] font-semibold tracking-tight text-[clamp(1.05rem,1.6vw,1.35rem)] leading-[1.3]">Outstanding Supplier Bills</h2>
-                <p className="text-xs leading-normal text-[color:var(--ph-muted,#455775)]">Current page · unpaid balances</p>
+                <h2 className="font-[Georgia,Times_New_Roman,serif] font-semibold tracking-tight text-[clamp(1.05rem,1.6vw,1.35rem)] leading-[1.3]">ပေးသွင်းသူများသို့ ပေးရန်ကျန်ငွေ</h2>
+                <p className="text-xs leading-normal text-[color:var(--ph-muted,#455775)]">လက်ရှိစာမျက်နှာရှိ ပေးရန်ကျန်ငွေ</p>
               </div>
             </div>
-            {loading ? <Loading label="Loading bills..." /> :
+            {loading ? <Loading label="ပေးရန်ကျန်စာရင်း ရယူနေပါသည်…" /> :
               error || filterError ? <p className="text-xs leading-normal text-[color:var(--ph-muted,#455775)]">စာရင်းရယူ၍ မရသေးပါ။</p> :
               !outstandingRows.length ? <p className="text-xs leading-normal text-[color:var(--ph-muted,#455775)]">ဤစာမျက်နှာတွင် ပေးရန်ကျန်ငွေမရှိပါ။</p> :
               outstandingRows.map(row => (

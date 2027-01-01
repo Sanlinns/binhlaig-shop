@@ -1,9 +1,9 @@
+import BinhlaigLogo from "@/components/branding/BinhlaigLogo";
 import "server-only";
 
 import { redirect } from "next/navigation";
 
 import Link from "next/link";
-import Image from "next/image";
 
 import type { ReactNode } from "react";
 
@@ -26,8 +26,6 @@ import {
 /* ========================================
    CONFIGURATION
 ======================================== */
-
-const BRAND_LOGO = "/bg_darkmode.png";
 
 /* ========================================
    TYPES
@@ -149,8 +147,7 @@ export default async function PurchaseAccess({
           {/* BRAND LOGO */}
 
           <div className="flex justify-center">
-            <Image
-              src={BRAND_LOGO}
+            <BinhlaigLogo
               alt="Binhlaig Logo"
               width={88}
               height={88}
@@ -397,8 +394,7 @@ export function PurchaseLoading() {
             "
           />
 
-          <Image
-            src={BRAND_LOGO}
+          <BinhlaigLogo
             alt="Binhlaig Logo"
             width={96}
             height={96}

@@ -255,3 +255,308 @@ body {
   from { transform: translate3d(0, 0, 0) rotate(13deg); }
   to { transform: translate3d(-4%, 9%, 0) rotate(9deg); }
 }
+
+/* Binhlaig Liquid workspace — shared UI tokens, no CSS modules. */
+:root {
+  --bl-canvas: #dde9fa;
+  --bl-surface: #eef4fc;
+  --bl-glass: #f0f6ffd1;
+  --bl-field: #f8faffdf;
+  --bl-ink: #182334;
+  --bl-muted: #53647a;
+  --bl-border: #94a7c580;
+  --bl-primary: #0954ed;
+  --bl-primary-hover: #0644c7;
+  --bl-accent: #d1e1fa;
+  --bl-blue: #1658cb;
+  --bl-violet: #8574dd;
+  --bl-success: #08794e;
+  --bl-warning: #a35b0a;
+  --bl-danger: #b92e36;
+  --bl-shadow: 0 12px 34px #3e5b8d12, 0 1px 0 #ffffffd9 inset;
+  --bl-background: radial-gradient(ellipse at 96% 12%, #dcd2f9b5, transparent 45%),
+    radial-gradient(ellipse at 7% 13%, #b7d7f7b0, transparent 47%),
+    radial-gradient(ellipse at 52% 100%, #bcdcf794, transparent 58%),
+    linear-gradient(130deg, #d9e8f9 0%, #eef4fc 56%, #e3e1f8 100%);
+}
+
+.dark {
+  --bl-canvas: #131820;
+  --bl-surface: #242a33;
+  --bl-glass: #20262edc;
+  --bl-field: #262d36;
+  --bl-ink: #f0f3f8;
+  --bl-muted: #aab5c3;
+  --bl-border: #65707e99;
+  --bl-primary: #2563eb;
+  --bl-primary-hover: #1d4ed8;
+  --bl-accent: #354b65;
+  --bl-blue: #aac8f3;
+  --bl-violet: #baabff;
+  --bl-success: #89e6b0;
+  --bl-warning: #ffc36b;
+  --bl-danger: #ffa3aa;
+  --bl-shadow: 0 14px 36px #03071036, 0 1px 0 #ffffff18 inset;
+  --bl-background: radial-gradient(ellipse at 55% 14%, #32445e4d, transparent 34%),
+    radial-gradient(ellipse at 91% 95%, #2b3c5840, transparent 32%),
+    linear-gradient(135deg, #131820, #10151b 58%, #181e27);
+}
+
+@theme inline {
+  --color-bl-canvas: var(--bl-canvas);
+  --color-bl-surface: var(--bl-surface);
+  --color-bl-glass: var(--bl-glass);
+  --color-bl-field: var(--bl-field);
+  --color-bl-ink: var(--bl-ink);
+  --color-bl-muted: var(--bl-muted);
+  --color-bl-border: var(--bl-border);
+  --color-bl-primary: var(--bl-primary);
+  --color-bl-primary-hover: var(--bl-primary-hover);
+  --color-bl-accent: var(--bl-accent);
+  --color-bl-blue: var(--bl-blue);
+  --color-bl-violet: var(--bl-violet);
+  --color-bl-success: var(--bl-success);
+  --color-bl-warning: var(--bl-warning);
+  --color-bl-danger: var(--bl-danger);
+  --shadow-bl-glass: var(--bl-shadow);
+}
+
+/* Existing semantic Tailwind utilities inherit this theme within the dashboard.
+   Public shopping and authentication pages keep their current palettes. */
+@utility bl-workspace {
+  --background: var(--bl-canvas);
+  --foreground: var(--bl-ink);
+  --card: var(--bl-surface);
+  --card-foreground: var(--bl-ink);
+  --popover: var(--bl-surface);
+  --popover-foreground: var(--bl-ink);
+  --primary: var(--bl-primary);
+  --primary-foreground: #ffffff;
+  --secondary: var(--bl-accent);
+  --secondary-foreground: var(--bl-ink);
+  --accent: var(--bl-accent);
+  --accent-foreground: var(--bl-ink);
+  --muted: var(--bl-surface);
+  --muted-foreground: var(--bl-muted);
+  --border: var(--bl-border);
+  --input: var(--bl-border);
+  --ring: var(--bl-blue);
+  --chart-1: var(--bl-blue);
+  --chart-2: var(--bl-violet);
+  --chart-3: var(--bl-success);
+  --chart-4: var(--bl-warning);
+  --chart-5: var(--bl-danger);
+  --sidebar: var(--bl-surface);
+  --sidebar-foreground: var(--bl-ink);
+  --sidebar-primary: var(--bl-primary);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--bl-accent);
+  --sidebar-accent-foreground: var(--bl-ink);
+  --sidebar-border: var(--bl-border);
+  --sidebar-ring: var(--bl-blue);
+  --ink: var(--bl-ink);
+  --surface: var(--bl-surface);
+  --line: var(--bl-border);
+  --soft: var(--bl-accent);
+  background: var(--bl-background);
+  color: var(--bl-ink);
+}
+
+@utility bl-panel {
+  border: 1px solid var(--bl-border);
+  background-color: var(--bl-glass);
+  box-shadow: var(--bl-shadow);
+}
+
+@utility bl-frost {
+  background-color: var(--bl-glass);
+  border: 1px solid var(--bl-border);
+  box-shadow: var(--bl-shadow);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+
+@utility bl-field {
+  border: 1px solid var(--bl-border);
+  background-color: var(--bl-field);
+  color: var(--bl-ink);
+}
+
+@media print {
+  .bl-workspace {
+    background: white;
+    color: black;
+  }
+}
+
+/* Binhlaig Brand UI 2.0 — Crystal Light / Titanium Dark */
+:root {
+  --bl-action: #0954ed;
+  --bl-action-ink: #fff;
+  --bl-action-end: #0642c9;
+  --bl-highlight: #ffffffd9;
+  --bl-frame-border: #ffffffd9;
+  --bl-dock-fill: #edf5ffdf;
+  --ph-bg: var(--bl-canvas);
+  --ph-ink: var(--bl-ink);
+  --ph-muted: var(--bl-muted);
+  --ph-border: var(--bl-border);
+  --ph-card: var(--bl-glass);
+  --ph-field: var(--bl-field);
+  --ph-hover: var(--bl-accent);
+  --ph-active: var(--bl-accent);
+  --ph-link: var(--bl-blue);
+  --ph-page-background: var(--bl-background);
+}
+.dark {
+  --bl-action: #b9d5fb;
+  --bl-action-ink: #152333;
+  --bl-action-end: #92b6e6;
+  --bl-highlight: #ffffff20;
+  --bl-frame-border: #65707e99;
+  --bl-dock-fill: #232b35ed;
+  --ph-bg: var(--bl-canvas);
+  --ph-ink: var(--bl-ink);
+  --ph-muted: var(--bl-muted);
+  --ph-border: var(--bl-border);
+  --ph-card: var(--bl-glass);
+  --ph-field: var(--bl-field);
+  --ph-hover: var(--bl-accent);
+  --ph-active: var(--bl-accent);
+  --ph-link: var(--bl-blue);
+  --ph-page-background: var(--bl-background);
+}
+@theme inline {
+  --color-bl-action: var(--bl-action);
+  --color-bl-action-ink: var(--bl-action-ink);
+  --color-bl-highlight: var(--bl-highlight);
+  --color-bl-dock: var(--bl-dock-fill);
+}
+@utility bl-action {
+  background: linear-gradient(180deg, var(--bl-action), var(--bl-action-end));
+  color: var(--bl-action-ink);
+  border: 1px solid var(--bl-highlight);
+  box-shadow: 0 5px 14px color-mix(in srgb, var(--bl-action) 19%, transparent);
+}
+@utility bl-selected {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--bl-action) 25%, var(--bl-surface)), var(--bl-accent));
+  color: var(--bl-ink);
+  box-shadow: inset 0 0 0 1px var(--bl-highlight);
+}
+@utility bl-atmosphere {
+  background-attachment: fixed;
+}
+@utility bl-navglass {
+  background: var(--bl-dock-fill);
+  border: 1px solid var(--bl-frame-border);
+  box-shadow: var(--bl-shadow), inset 0 1px 0 var(--bl-highlight);
+  backdrop-filter: blur(20px) saturate(125%);
+}
+@utility bl-surface-frame {
+  background: linear-gradient(155deg, color-mix(in srgb, var(--bl-glass) 90%, var(--bl-highlight)), var(--bl-glass));
+  border: 1px solid var(--bl-frame-border);
+  box-shadow: var(--bl-shadow);
+}
+.bl-workspace {
+  font-family: "Noto Sans Myanmar", "Myanmar Text", "Pyidaungsu", Arial, Helvetica, sans-serif;
+}
+.bl-workspace :where(input, select, textarea) { color-scheme: light; }
+.dark .bl-workspace :where(input, select, textarea) { color-scheme: dark; }
+@media (prefers-reduced-motion: reduce) {
+  .bl-atmosphere { background-attachment: scroll; }
+}
+@media print {
+  .bl-atmosphere, .bl-surface-frame { background: white; color: black; box-shadow: none; }
+}
+
+/* Dashboard-only bridge for existing paired Light/Dark Tailwind surfaces.
+   Single plain-white images, printed receipts and label previews stay unchanged. */
+@media screen {
+  [data-bl-skin="true"] .bg-white:is(.dark\:bg-neutral-900,.dark\:bg-neutral-950,.dark\:bg-slate-900,.dark\:bg-slate-950) {
+    background-color: var(--bl-glass);
+  }
+  [data-bl-skin="true"] :is(.bg-neutral-50,.bg-slate-50):is(.dark\:bg-neutral-950,.dark\:bg-neutral-900,.dark\:bg-slate-950,.dark\:bg-slate-900) {
+    background: transparent;
+  }
+  [data-bl-skin="true"] :is(.border-neutral-200,.border-slate-200):is(.dark\:border-white\/10,.dark\:border-white\/15,.dark\:border-neutral-800,.dark\:border-slate-800) {
+    border-color: var(--bl-border);
+  }
+  [data-bl-skin="true"] :is(.text-neutral-950,.text-neutral-900,.text-slate-950,.text-slate-900):is(.dark\:text-neutral-50,.dark\:text-neutral-100,.dark\:text-slate-50,.dark\:text-white) {
+    color: var(--bl-ink);
+  }
+  [data-bl-skin="true"] :is(.text-neutral-500,.text-neutral-600,.text-slate-500,.text-slate-600):is(.dark\:text-neutral-400,.dark\:text-slate-400) {
+    color: var(--bl-muted);
+  }
+}
+
+/* The existing sign-in page keeps its form, embedded Myanmar font and layout.
+   Scoped selectors outrank its old inline style block without changing login logic. */
+.binhlaig-sign-in-screen.binhlaig-sign-in-screen {
+  color: var(--bl-ink);
+  background: var(--bl-background);
+}
+.binhlaig-sign-in-screen .binhlaig-sign-in-shell {
+  color: var(--bl-ink);
+  background: var(--bl-glass);
+  border-color: var(--bl-border);
+  box-shadow: var(--bl-shadow);
+}
+.binhlaig-sign-in-screen .binhlaig-sign-in-brand {
+  color: var(--bl-ink);
+  background: radial-gradient(ellipse at 80% 85%, var(--bl-accent), transparent 72%), var(--bl-surface);
+  border-inline-end: 1px solid var(--bl-border);
+}
+.binhlaig-sign-in-screen .binhlaig-sign-in-brand p,
+.binhlaig-sign-in-screen .binhlaig-sign-in-field small {
+  color: var(--bl-muted);
+}
+.binhlaig-sign-in-screen .binhlaig-sign-in-art div {
+  background: linear-gradient(150deg, var(--bl-glass), transparent);
+  border-color: var(--bl-border);
+}
+.binhlaig-sign-in-screen .binhlaig-sign-in-field input {
+  color: var(--bl-ink);
+  background: var(--bl-field);
+  border-color: var(--bl-border);
+}
+.binhlaig-sign-in-screen .binhlaig-sign-in-field input:autofill {
+  -webkit-text-fill-color: var(--bl-ink);
+}
+.binhlaig-sign-in-screen .binhlaig-sign-in-toggle {
+  color: var(--bl-blue);
+  background: var(--bl-accent);
+}
+.binhlaig-sign-in-screen .binhlaig-sign-in-submit {
+  color: var(--bl-action-ink);
+  background: linear-gradient(180deg,var(--bl-action),var(--bl-action-end));
+}
+.binhlaig-sign-in-screen .binhlaig-sign-in-submit:hover { filter: brightness(.96); }
+.binhlaig-sign-in-screen .binhlaig-sign-in-field input:focus,
+.binhlaig-sign-in-screen .binhlaig-sign-in-submit:focus-visible,
+.binhlaig-sign-in-screen .binhlaig-sign-in-toggle:focus-visible { outline-color: var(--bl-blue); }
+.dark .binhlaig-sign-in-screen { color-scheme: dark; }
+.dark .binhlaig-sign-in-screen .binhlaig-sign-in-error { background: #4a2932; color: #ffc3ca; }
+
+/* Slow peripheral light, not used on the full-screen checkout. */
+.bl-atmosphere::before {
+  content: "";
+  position: fixed;
+  inset: -8%;
+  pointer-events: none;
+  z-index: -1;
+  background: radial-gradient(ellipse at 82% 18%, #ffffff80, transparent 32%),
+    radial-gradient(ellipse at 30% 94%, #b1ccf555, transparent 38%);
+  opacity: .36;
+}
+.dark .bl-atmosphere::before {
+  background: radial-gradient(ellipse at 56% 16%, #7c9bc642, transparent 30%),
+    radial-gradient(ellipse at 80% 92%, #7296c838, transparent 35%);
+  opacity: .42;
+}
+@keyframes bl-ambient-drift {
+  from { transform: translate3d(-1%, -1%, 0); }
+  to { transform: translate3d(2%, 2%, 0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bl-atmosphere::before { animation: bl-ambient-drift 24s ease-in-out infinite alternate; }
+}
+@media print { .bl-atmosphere::before { display: none; } }

@@ -1,4 +1,4 @@
-import Image from "next/image";
+import BinhlaigLogo from "@/components/branding/BinhlaigLogo";
 import Link from "next/link";
 
 import {
@@ -78,8 +78,7 @@ export function Heading({
     >
       <div className="flex items-center gap-3">
 
-        <Image
-          src="/bg_darkmode.png"
+        <BinhlaigLogo
           alt="Binhlaig"
           width={44}
           height={44}

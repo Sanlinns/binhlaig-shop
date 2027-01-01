@@ -1,6 +1,6 @@
+import BinhlaigLogo from "@/components/branding/BinhlaigLogo";
 import { Suspense } from "react";
 
-import Image from "next/image";
 import Link from "next/link";
 
 import { redirect } from "next/navigation";
@@ -24,8 +24,6 @@ import {
    BRAND CONFIGURATION
 ======================================== */
 
-const BRAND_LOGO = "/bg_darkmode.png";
-
 /* ========================================
    POS BRAND LOGO
 ======================================== */
@@ -40,8 +38,7 @@ function POSBrandLogo() {
         sm:size-28
       "
     >
-      <Image
-        src={BRAND_LOGO}
+      <BinhlaigLogo
         alt="Binhlaig Logo"
         fill
         sizes="112px"

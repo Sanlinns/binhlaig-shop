@@ -34,28 +34,14 @@ import DeleteStaffDialog from "./DeleteStaffDialog";
    COMMON STYLES
 ======================================== */
 
-const panel = `
-  min-w-0 rounded-xl
-  bg-white/75 p-3 shadow-sm
-  backdrop-blur-xl
-  dark:bg-neutral-900/70
-`;
-
-const control = `
-  h-9 rounded-lg
-  bg-neutral-500/5
-  px-3 text-xs outline-none
-  ring-1 ring-neutral-500/10
-  focus:ring-blue-500
-`;
-
-const action = `
-  inline-flex size-10
-  items-center justify-center
-  rounded-lg transition-colors
-  hover:bg-neutral-500/10
-  disabled:opacity-40
-`;
+const panel = "min-w-0 rounded-2xl bl-surface-frame p-4 sm:p-5";
+const control = "min-h-11 min-w-0 rounded-xl bl-field px-3 text-sm focus-visible:outline-2 focus-visible:outline-bl-blue";
+const action = "inline-flex size-11 shrink-0 items-center justify-center rounded-xl bl-field transition-colors hover:bg-bl-accent disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-bl-blue";
+const button = "inline-flex min-h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-bl-blue disabled:opacity-50";
+const roleLabel = (role: string) => ({OWNER:"ဆိုင်ပိုင်ရှင်",ADMIN:"စီမံခန့်ခွဲသူ",MANAGER:"မန်နေဂျာ",CASHIER:"ငွေရှင်းဝန်ထမ်း",KITCHEN:"မီးဖိုချောင်ဝန်ထမ်း",STAFF:"ဝန်ထမ်း",UNKNOWN:"မသတ်မှတ်ရသေး"} as Record<string,string>)[role] ?? role;
+const statusLabel = (status: string) => ({ACTIVE:"အသုံးပြုနိုင်",INACTIVE:"ပိတ်ထား",UNKNOWN:"မသိရှိရ"} as Record<string,string>)[status] ?? status;
+const statusColor = (status: string) => status==="ACTIVE"?"bg-bl-success/10 text-bl-success":status==="INACTIVE"?"bg-bl-danger/10 text-bl-danger":"bg-bl-accent text-bl-muted";
+const count=(n:number)=>n.toLocaleString("en-US");
 
 /* ========================================
    HELPERS
@@ -82,22 +68,11 @@ const roleOf = (staff: Staff) =>
 
 
 function getRoleColor(role: string) {
-  switch (role.toUpperCase()) {
-    case "ADMIN":
-    case "OWNER":
-      return "bg-amber-500/10 text-amber-600 dark:text-amber-400";
-
-    case "MANAGER":
-      return "bg-violet-500/10 text-violet-600 dark:text-violet-400";
-
-    case "CASHIER":
-      return "bg-blue-500/10 text-blue-600 dark:text-blue-400";
-
-    case "KITCHEN":
-      return "bg-orange-500/10 text-orange-600 dark:text-orange-400";
-
-    default:
-      return "bg-cyan-500/10 text-cyan-600 dark:text-cyan-400";
+  switch (role) {
+    case "ADMIN": case "OWNER": return "bg-bl-warning/10 text-bl-warning";
+    case "MANAGER": return "bg-bl-violet/15 text-bl-violet";
+    case "CASHIER": return "bg-bl-blue/10 text-bl-blue";
+    default: return "bg-bl-accent/55 text-bl-ink";
   }
 }
 
@@ -170,30 +145,9 @@ export default function StaffDashboard({
   ).length;
 
   const summaries = [
-    {
-      label: "စုစုပေါင်းဝန်ထမ်း",
-      value: staff.length,
-      icon: Users,
-      color:
-        "text-blue-600 dark:text-blue-400",
-      background: "bg-blue-500/10",
-    },
-    {
-      label: "Active Staff",
-      value: activeCount,
-      icon: UserCheck,
-      color:
-        "text-emerald-600 dark:text-emerald-400",
-      background: "bg-emerald-500/10",
-    },
-    {
-      label: "Inactive Staff",
-      value: inactiveCount,
-      icon: UserX,
-      color:
-        "text-red-600 dark:text-red-400",
-      background: "bg-red-500/10",
-    },
+    { label: "စုစုပေါင်းဝန်ထမ်း", value: staff.length, icon: Users, color:"text-bl-blue", background:"bg-bl-blue/15" },
+    { label: "အသုံးပြုနိုင်သော ဝန်ထမ်း", value: activeCount, icon: UserCheck, color:"text-bl-success", background:"bg-bl-success/15" },
+    { label: "ပိတ်ထားသော ဝန်ထမ်း", value: inactiveCount, icon: UserX, color:"text-bl-danger", background:"bg-bl-danger/15" },
   ];
 
   /* ========================================
@@ -534,1277 +488,131 @@ export default function StaffDashboard({
     setPage(1);
   }
 
-  /* ========================================
-     BLOCKED
-  ======================================== */
-
   if (blocked) {
-    return (
-      <section
-        className="
-          m-3 rounded-xl
-          bg-red-500/10 p-4
-          text-sm text-red-500
-        "
-      >
-        <p>
-          ဝန်ထမ်းစာရင်း ကြည့်ရှုခွင့်မရှိပါ။
-        </p>
-
-        <Link
-          href="/dashboard"
-          className="
-            mt-3 inline-block
-            text-xs underline
-          "
-        >
-          Back to Dashboard
-        </Link>
-      </section>
-    );
+    return <section role="alert" className="rounded-2xl bl-surface-frame p-5 text-sm text-bl-danger">
+      <p>ဝန်ထမ်းစာရင်း ကြည့်ရှုခွင့်မရှိပါ။</p>
+      <Link href="/dashboard" className={button+" mt-3 bl-field text-bl-ink"}>အနှစ်ချုပ်သို့ ပြန်သွားရန်</Link>
+    </section>;
   }
 
-  /* ========================================
-     RENDER
-  ======================================== */
+  function rowActions(item: Staff) {
+    return <div className="flex flex-wrap items-center gap-1.5">
+      <button type="button" title="အသေးစိတ် ကြည့်ရန်" aria-label={item.fullName+" အသေးစိတ် ကြည့်ရန်"} onClick={()=>openView(item)} className={action+" text-bl-muted hover:text-bl-blue"}><Eye size={17}/></button>
+      {canPrintCard(item)?<Link href={cardHref(item)} title="ဝန်ထမ်းကတ် ပုံနှိပ်ရန်" aria-label={item.fullName+" ဝန်ထမ်းကတ် ပုံနှိပ်ရန်"} className={action+" text-bl-warning"}><ContactRound size={18}/></Link>:<button type="button" disabled title="အသုံးပြုနိုင်ပြီး ID မှန်ကန်သော ဝန်ထမ်းအတွက်သာ ကတ်ပုံနှိပ်နိုင်ပါသည်။" aria-label="ဝန်ထမ်းကတ် ပုံနှိပ်၍မရပါ" className={action+" text-bl-muted"}><ContactRound size={18}/></button>}
+      <button type="button" disabled={busy} title="ပြင်ဆင်ရန်" aria-label={item.fullName+" ပြင်ဆင်ရန်"} onClick={()=>openEdit(item)} className={action+" text-bl-blue"}><Pencil size={17}/></button>
+      <button type="button" disabled={busy||deleteUncertain||!canDeleteStaff(item)} title={canDeleteStaff(item)?"ဖျက်သိမ်းရန်":"ကာကွယ်ထားသော ဝန်ထမ်း"} aria-label={item.fullName+" ဖျက်သိမ်းရန်"} onClick={()=>openDelete(item)} className={action+" text-bl-danger hover:bg-bl-danger/10"}><Trash2 size={17}/></button>
+    </div>;
+  }
 
-  return (
-    <main
-      className="
-        mx-auto flex w-full min-w-0
-        flex-col gap-3 px-2
-        pb-28 pt-2 sm:px-4
-      "
-    >
+  const statusBadge=(item:Staff)=><span className={"inline-flex w-fit items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium "+statusColor(statusOf(item))}><span aria-hidden="true" className="size-1.5 rounded-full bg-current"/>{statusLabel(statusOf(item))}</span>;
+  const roleBadge=(item:Staff)=><span className={"inline-flex w-fit rounded-lg px-2 py-1 text-xs font-medium "+getRoleColor(roleOf(item))}>{roleLabel(roleOf(item))}</span>;
 
-      {/* =================================
-          HEADER
-      ================================= */}
+  function profile(item:Staff) {
+    return <button type="button" onClick={()=>openView(item)} className="flex min-w-0 items-center gap-3 rounded-xl text-left focus-visible:outline-2 focus-visible:outline-bl-blue">
+      <StaffAvatar key={item.id+":"+(item.imageUrl??"")} name={item.fullName} imageUrl={item.imageUrl} size={46} className="ring-1 ring-bl-border"/>
+      <span className="min-w-0"><span className="block max-w-64 truncate text-sm font-semibold text-bl-ink" title={item.fullName}>{item.fullName}</span><span className="mt-1 block max-w-64 truncate text-xs text-bl-muted" title={item.email}>{item.email||"—"}</span></span>
+    </button>;
+  }
 
-      <header
-        className="
-          flex flex-wrap items-center
-          justify-between gap-2
-        "
-      >
-        <div>
-          <h1
-            className="
-              flex items-center gap-2
-              text-sm font-semibold
-              tracking-tight
-            "
-          >
-            <Users
-              size={18}
-              className="text-blue-500"
-            />
+  const info=(title:string,rows:[string,string|number|null|undefined][])=><section className="space-y-2">
+    <h3 className="font-semibold text-sm">{title}</h3>
+    <dl className="divide-y divide-bl-border rounded-xl bl-field px-3">
+      {rows.map(([label,value])=><div key={label} className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] gap-3 py-3 text-sm">
+        <dt className="break-words text-xs text-bl-muted">{label}</dt>
+        <dd className="min-w-0 whitespace-pre-wrap break-words text-right text-xs font-medium">{value==null||value===""?"—":value}</dd>
+      </div>)}
+    </dl>
+  </section>;
 
-            Staff Management
-          </h1>
+  const empty=<div className="flex flex-col items-center gap-3 px-3 py-12 text-center">
+    <span className="grid size-14 place-items-center rounded-2xl bl-selected text-bl-blue"><Users size={26}/></span>
+    <p className="text-sm text-bl-muted">ဝန်ထမ်းစာရင်း မတွေ့ပါ။</p>
+    {staff.length>0?<button type="button" className={button+" bl-field text-bl-blue"} onClick={resetFilters}>ရှာဖွေမှု ပြန်သတ်မှတ်ရန်</button>:<Link href="/dashboard/staff/create" className={button+" bl-action"}><UserPlus size={17}/> ဝန်ထမ်းအသစ် ထည့်ရန်</Link>}
+  </div>;
 
-          <p className="mt-1 text-[11px] text-neutral-500">
-            Binhlaig Shop · ဝန်ထမ်းစီမံခန့်ခွဲမှု
-          </p>
-        </div>
+  return <div lang="my" className="mx-auto flex w-full min-w-0 max-w-[1840px] flex-col gap-4 text-bl-ink sm:gap-5">
+    <header className="flex flex-wrap items-center justify-between gap-3">
+      <div className="min-w-0"><h1 className="text-[clamp(1.5rem,2.6vw,2.5rem)] font-bold leading-relaxed tracking-tight">ဝန်ထမ်း စီမံခန့်ခွဲမှု</h1><p className="mt-1 text-sm text-bl-muted">ဝန်ထမ်း {count(staff.length)} ဦး · {count(activeCount)} ဦး အသုံးပြုနိုင်</p></div>
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" disabled={busy} onClick={refresh} className={button+" bl-field hover:bg-bl-accent"}><RefreshCw size={17} className={busy?"motion-safe:animate-spin":""}/> {busy?"လုပ်ဆောင်နေသည်…":"ပြန်လည်ရယူရန်"}</button>
+        <Link href="/dashboard/staff/cards" className={button+" bl-field text-bl-blue hover:bg-bl-accent"}><ContactRound size={19}/> ဝန်ထမ်းကတ်</Link>
+        <Link href="/dashboard/staff/create" className={button+" bl-action hover:brightness-95"}><UserPlus size={19}/> ဝန်ထမ်းအသစ်</Link>
+      </div>
+    </header>
+    {error&&<div role="alert" className="flex items-start justify-between gap-2 rounded-xl border border-bl-border bg-bl-danger/10 p-3 text-sm text-bl-danger"><span className="min-w-0 whitespace-pre-wrap break-words">{error}</span><button type="button" onClick={()=>setError("")} aria-label="အမှားစာ ပိတ်ရန်" className="grid size-8 shrink-0 place-items-center rounded-lg hover:bg-bl-danger/10"><X size={17}/></button></div>}
+    {success&&<div role="status" className="flex items-center justify-between gap-2 rounded-xl border border-bl-border bg-bl-success/10 p-3 text-sm text-bl-success"><span className="min-w-0 break-words">{success}</span><button type="button" onClick={()=>setSuccess("")} aria-label="အသိပေးစာ ပိတ်ရန်" className="grid size-8 shrink-0 place-items-center rounded-lg hover:bg-bl-success/10"><X size={17}/></button></div>}
+    {deleteUncertain&&<div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-bl-border bg-bl-warning/10 p-3 text-sm text-bl-warning"><p>ဖျက်သိမ်းမှု အခြေအနေ မသေချာသေးပါ။ စာရင်းကို ပြန်လည်ရယူပြီး စစ်ဆေးပါ။</p><button type="button" disabled={busy} onClick={refresh} className={button+" bl-field"}><RefreshCw size={16}/> ပြန်စစ်ရန်</button></div>}
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/dashboard/staff/cards"
-            className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-amber-500/10 px-3 text-xs font-semibold text-amber-700 hover:bg-amber-500/20 dark:text-amber-400"
-          >
-            <ContactRound size={17} />
-            Staff Cards
-          </Link>
-        <Link
-          href="/dashboard/staff/create"
-          className="
-            flex h-9 items-center
-            justify-center gap-2
-            rounded-lg bg-blue-600
-            px-4 text-xs font-medium
-            text-white transition-all
-            hover:bg-blue-700
-            active:scale-95
-          "
-        >
-          <UserPlus size={16} />
+    <section aria-label="ဝန်ထမ်း အနှစ်ချုပ်" className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      {summaries.map((item)=><div key={item.label} className={panel+" relative isolate flex items-center gap-4 overflow-hidden sm:block"}>
+        <div aria-hidden="true" className={"pointer-events-none absolute -right-14 -top-16 -z-10 size-40 rounded-full blur-2xl "+item.background}/>
+        <span className={"grid size-11 shrink-0 place-items-center rounded-xl bl-selected "+item.color}><item.icon size={21}/></span>
+        <div className="min-w-0 flex-1 sm:mt-3"><p className="text-xs font-medium leading-relaxed text-bl-muted sm:text-sm">{item.label}</p><p className={"mt-1 text-[clamp(1.6rem,3vw,2.5rem)] font-bold tabular-nums "+item.color}>{count(item.value)} <span className="text-xs font-normal text-bl-muted">ဦး</span></p></div>
+      </div>)}
+    </section>
 
-          New Staff
-        </Link>
-        </div>
-      </header>
-
-      {/* =================================
-          ERROR MESSAGE
-      ================================= */}
-
-      {error && (
-        <div
-          role="alert"
-          className="
-            flex items-center
-            justify-between gap-2
-            rounded-lg bg-red-500/10
-            p-3 text-xs text-red-500
-          "
-        >
-          <span>{error}</span>
-
-          <button
-            type="button"
-            onClick={() => setError("")}
-            aria-label="Dismiss error"
-          >
-            <X size={15} />
-          </button>
-        </div>
-      )}
-
-      {/* =================================
-          SUCCESS MESSAGE
-      ================================= */}
-
-      {success && (
-        <div
-          role="status"
-          className="
-            flex items-center
-            justify-between gap-2
-            rounded-lg bg-emerald-500/10
-            p-3 text-xs
-            text-emerald-600
-            dark:text-emerald-400
-          "
-        >
-          <span>{success}</span>
-
-          <button
-            type="button"
-            onClick={() => setSuccess("")}
-            aria-label="Dismiss message"
-          >
-            <X size={15} />
-          </button>
-        </div>
-      )}
-
-      {/* =================================
-          SUMMARY CARDS
-      ================================= */}
-
-      <div className="grid grid-cols-3 gap-2">
-
-        {summaries.map((item) => (
-          <section
-            key={item.label}
-            className={`
-              ${panel}
-              relative overflow-hidden
-            `}
-          >
-            <div
-              className={`
-                pointer-events-none
-                absolute -right-8 -top-8
-                size-24 rounded-full
-                blur-2xl
-                ${item.background}
-              `}
-            />
-
-            <div
-              className="
-                relative flex flex-wrap
-                items-center
-                justify-between gap-2
-              "
-            >
-              <p className="text-[10px] text-neutral-500">
-                {item.label}
-              </p>
-
-              <div
-                className={`
-                  flex size-8 items-center
-                  justify-center rounded-lg
-                  ${item.background}
-                  ${item.color}
-                `}
-              >
-                <item.icon size={16} />
-              </div>
-            </div>
-
-            <p
-              className={`
-                relative mt-2
-                text-xl font-semibold
-                tabular-nums sm:text-2xl
-                ${item.color}
-              `}
-            >
-              {item.value}
-
-              <span className="ml-1 text-[10px] font-normal">
-                ဦး
-              </span>
-            </p>
-          </section>
-        ))}
-
+    <section className={panel} aria-label="ဝန်ထမ်းစာရင်း">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><div className="flex items-center gap-2"><Users size={20} className="text-bl-blue"/><h2 className="font-semibold">ဝန်ထမ်းစာရင်း</h2></div><span className="rounded-lg bl-selected px-3 py-1.5 text-xs tabular-nums">{count(filtered.length)} / {count(staff.length)} ဦး</span></div>
+      <div className="mb-4 flex min-w-0 flex-wrap items-center gap-2">
+        <label className="relative min-w-[140px] flex-1 basis-52"><Search size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-bl-muted"/><input type="search" value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}} placeholder="အမည်၊ ID၊ ဖုန်း ရှာရန်" aria-label="ဝန်ထမ်း ရှာဖွေရန်" className={control+" w-full pl-10"}/></label>
+        <select value={role} aria-label="ရာထူးအလိုက် စစ်ထုတ်ရန်" onChange={e=>{setRole(e.target.value);setPage(1);}} className={control+" max-w-full flex-1 sm:flex-none"}><option value="ALL">ရာထူးအားလုံး</option>{roles.map(r=><option key={r} value={r}>{roleLabel(r)}</option>)}</select>
+        <select value={status} aria-label="အခြေအနေအလိုက် စစ်ထုတ်ရန်" onChange={e=>{setStatus(e.target.value);setPage(1);}} className={control+" max-w-full flex-1 sm:flex-none"}><option value="ALL">အခြေအနေအားလုံး</option><option value="ACTIVE">အသုံးပြုနိုင်</option><option value="INACTIVE">ပိတ်ထား</option><option value="UNKNOWN">မသိရှိရ</option></select>
+        <select value={pageSize} aria-label="တစ်မျက်နှာတွင် ဖော်ပြမည့် ဝန်ထမ်းအရေအတွက်" onChange={e=>{setPageSize(Number(e.target.value));setPage(1);}} className={control}>{[15,30,50].map(n=><option key={n} value={n}>{n} ဦး</option>)}</select>
+        {(query||role!=="ALL"||status!=="ALL")&&<button type="button" onClick={resetFilters} className={button+" bl-field text-bl-blue"}>ပြန်သတ်မှတ်ရန်</button>}
       </div>
 
-      {/* =================================
-          STAFF TABLE
-      ================================= */}
-
-      <section className={panel}>
-
-        {/* SEARCH & FILTER */}
-
-        <div
-          className="
-            mb-3 flex flex-wrap
-            items-center gap-2
-          "
-        >
-          <div
-            className="
-              relative min-w-[180px]
-              flex-1
-            "
-          >
-            <Search
-              size={15}
-              className="
-                pointer-events-none
-                absolute left-3 top-1/2
-                -translate-y-1/2
-                text-neutral-400
-              "
-            />
-
-            <input
-              type="search"
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                setPage(1);
-              }}
-              placeholder="အမည်၊ Staff ID၊ ဖုန်း ရှာရန်"
-              aria-label="Search staff"
-              className={`
-                ${control}
-                w-full pl-9
-              `}
-            />
-          </div>
-
-          {/* ROLE FILTER */}
-
-          <select
-            value={role}
-            aria-label="Filter by role"
-            onChange={(event) => {
-              setRole(event.target.value);
-              setPage(1);
-            }}
-            className={control}
-          >
-            <option value="ALL">
-              All Roles
-            </option>
-
-            {roles.map((item) => (
-              <option
-                key={item}
-                value={item}
-              >
-                {item}
-              </option>
-            ))}
-          </select>
-
-          {/* STATUS FILTER */}
-
-          <select
-            value={status}
-            aria-label="Filter by status"
-            onChange={(event) => {
-              setStatus(event.target.value);
-              setPage(1);
-            }}
-            className={control}
-          >
-            <option value="ALL">
-              All Status
-            </option>
-
-            <option value="ACTIVE">
-              Active
-            </option>
-
-            <option value="INACTIVE">
-              Inactive
-            </option>
-
-            <option value="UNKNOWN">
-              Unknown
-            </option>
-          </select>
-
-          {/* PAGE SIZE */}
-
-          <select
-            value={pageSize}
-            aria-label="Staff per page"
-            onChange={(event) => {
-              setPageSize(
-                Number(event.target.value)
-              );
-
-              setPage(1);
-            }}
-            className={control}
-          >
-            <option value={15}>15 Rows</option>
-            <option value={30}>30 Rows</option>
-            <option value={50}>50 Rows</option>
-          </select>
-
-          {/* REFRESH BUTTON */}
-
-          <button
-            type="button"
-            disabled={busy}
-            onClick={refresh}
-            title="Refresh staff"
-            aria-label="Refresh staff"
-            className="
-              flex size-9 items-center
-              justify-center rounded-lg
-              bg-blue-500/10
-              text-blue-500
-              hover:bg-blue-500/20
-              disabled:opacity-50
-            "
-          >
-            <RefreshCw
-              size={16}
-              className={
-                busy ? "animate-spin" : ""
-              }
-            />
-          </button>
-        </div>
-
-        {/* =================================
-            TABLE
-        ================================= */}
-
-        <div className="overflow-x-auto">
-
-          <table
-            className="
-              w-full min-w-[960px]
-              border-collapse text-xs
-            "
-          >
-            <thead
-              className="
-                bg-neutral-500/5
-                text-left text-[11px]
-                text-neutral-500
-              "
-            >
-              <tr>
-                {[
-                  "No.",
-                  "Staff",
-                  "Staff ID",
-                  "Phone",
-                  "Role",
-                  "Branch",
-                  "Status",
-                  "Action",
-                ].map((label) => (
-                  <th
-                    key={label}
-                    className="
-                      whitespace-nowrap
-                      px-3 py-3
-                      font-medium
-                    "
-                  >
-                    {label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-
-            <tbody>
-
-              {visibleStaff.map(
-                (item, index) => (
-                  <tr
-                    key={item.id}
-                    className="
-                      border-b
-                      border-neutral-500/10
-                      transition-colors
-                      hover:bg-blue-500/5
-                    "
-                  >
-
-                    {/* ROW NUMBER */}
-
-                    <td
-                      className="
-                        px-3 py-2
-                        tabular-nums
-                        text-neutral-500
-                      "
-                    >
-                      {start + index + 1}
-                    </td>
-
-                    {/* =================================
-                        STAFF PHOTO + NAME
-                    ================================= */}
-
-                    <td className="px-3 py-2">
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openView(item)
-                        }
-                        className="
-                          flex items-center
-                          gap-3 text-left
-                        "
-                      >
-                        <StaffAvatar
-                          key={`${item.id}:${item.imageUrl ?? ""}`}
-                          name={item.fullName}
-                          imageUrl={item.imageUrl}
-                          size={48}
-                          className="
-                            ring-1
-                            ring-neutral-500/10
-                            shadow-sm
-                          "
-                        />
-
-                        <div className="min-w-0">
-
-                          <p
-                            className="
-                              max-w-52 truncate
-                              text-xs font-semibold
-                            "
-                          >
-                            {item.fullName}
-                          </p>
-
-                          <p
-                            className="
-                              mt-1 max-w-48
-                              truncate
-                              text-[10px]
-                              text-neutral-500
-                            "
-                          >
-                            {item.email || "—"}
-                          </p>
-
-                        </div>
-                      </button>
-                    </td>
-
-                    {/* STAFF ID */}
-
-                    <td className="px-3 py-2">
-                      <span
-                        className="
-                          whitespace-nowrap
-                          rounded-md
-                          bg-blue-500/10
-                          px-2 py-1
-                          font-mono
-                          text-[11px]
-                          text-blue-500
-                        "
-                      >
-                        {item.staffId ?? "—"}
-                      </span>
-                    </td>
-
-                    {/* PHONE */}
-
-                    <td
-                      className="
-                        whitespace-nowrap
-                        px-3 py-2
-                        tabular-nums
-                      "
-                    >
-                      {item.phone || "—"}
-                    </td>
-
-                    {/* ROLE */}
-
-                    <td className="px-3 py-2">
-                      <span
-                        className={`
-                          whitespace-nowrap
-                          rounded-md px-2 py-1
-                          text-[10px] font-medium
-                          ${getRoleColor(
-                            roleOf(item)
-                          )}
-                        `}
-                      >
-                        {roleOf(item)}
-                      </span>
-                    </td>
-
-                    {/* BRANCH */}
-
-                    <td
-                      className="
-                        whitespace-nowrap
-                        px-3 py-2
-                        text-neutral-500
-                      "
-                    >
-                      {item.branch || "—"}
-                    </td>
-
-                    {/* STATUS */}
-
-                    <td className="px-3 py-2">
-                      <span
-                        className={`
-                          inline-flex items-center
-                          gap-1.5 rounded-md
-                          px-2 py-1
-                          text-[10px] font-medium
-                          ${
-                            statusOf(item) ===
-                            "ACTIVE"
-                              ? `
-                                bg-emerald-500/10
-                                text-emerald-600
-                                dark:text-emerald-400
-                              `
-                              : statusOf(item) ===
-                                  "INACTIVE"
-                                ? `
-                                  bg-red-500/10
-                                  text-red-500
-                                `
-                                : `
-                                  bg-neutral-500/10
-                                  text-neutral-500
-                                `
-                          }
-                        `}
-                      >
-                        <span className="size-1.5 rounded-full bg-current" />
-
-                        {statusOf(item)}
-                      </span>
-                    </td>
-
-                    {/* ACTION BUTTONS */}
-
-                    <td className="px-3 py-2">
-
-                      <div className="flex items-center gap-1">
-
-                        <button
-                          type="button"
-                          title="View Staff"
-                          aria-label={`View ${item.fullName}`}
-                          onClick={() =>
-                            openView(item)
-                          }
-                          className={`
-                            ${action}
-                            text-neutral-500
-                            hover:text-blue-500
-                          `}
-                        >
-                          <Eye size={16} />
-                        </button>
-
-
-                        {canPrintCard(item) ? (
-                          <Link
-                            href={cardHref(item)}
-                            title="Print Staff Card"
-                            aria-label={`Print card for ${item.fullName}`}
-                            className={`${action} !size-10 bg-amber-500/10 text-amber-700 hover:bg-amber-500/20 dark:text-amber-400`}
-                          >
-                            <ContactRound size={18} />
-                          </Link>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled
-                            title="Only active staff with a valid Staff ID can print cards"
-                            aria-label="Staff card unavailable"
-                            className={`${action} !size-10 text-neutral-400`}
-                          >
-                            <ContactRound size={18} />
-                          </button>
-                        )}
-
-                        <button
-                          type="button"
-                          disabled={busy}
-                          title="Edit Staff"
-                          aria-label={`Edit ${item.fullName}`}
-                          onClick={() =>
-                            openEdit(item)
-                          }
-                          className={`
-                            ${action}
-                            text-blue-500
-                          `}
-                        >
-                          <Pencil size={15} />
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={busy || deleteUncertain || !canDeleteStaff(item)}
-                          title={canDeleteStaff(item) ? "Delete Staff" : "Protected Staff"}
-                          aria-label={`Delete ${item.fullName}`}
-                          onClick={() => openDelete(item)}
-                          className={`${action} text-red-500 hover:bg-red-500/10 hover:text-red-600`}
-                        >
-                          <Trash2 size={17} />
-                        </button>
-
-                      </div>
-
-                    </td>
-
-                  </tr>
-                )
-              )}
-
-              {/* EMPTY STATE */}
-
-              {!visibleStaff.length && (
-                <tr>
-                  <td
-                    colSpan={8}
-                    className="py-16 text-center"
-                  >
-                    <div
-                      className="
-                        flex flex-col
-                        items-center gap-3
-                      "
-                    >
-                      <div
-                        className="
-                          flex size-14 items-center
-                          justify-center
-                          rounded-full
-                          bg-neutral-500/10
-                          text-neutral-400
-                        "
-                      >
-                        <Users size={26} />
-                      </div>
-
-                      <p className="text-xs font-medium">
-                        ဝန်ထမ်းစာရင်း မတွေ့ပါ။
-                      </p>
-
-                      {staff.length > 0 ? (
-                        <button
-                          type="button"
-                          onClick={resetFilters}
-                          className="
-                            rounded-lg
-                            bg-blue-500/10
-                            px-3 py-2
-                            text-[11px]
-                            text-blue-500
-                          "
-                        >
-                          Clear Filters
-                        </button>
-                      ) : (
-                        <Link
-                          href="/dashboard/staff/create"
-                          className="
-                            rounded-lg
-                            bg-blue-500/10
-                            px-3 py-2
-                            text-[11px]
-                            text-blue-500
-                          "
-                        >
-                          Create New Staff
-                        </Link>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              )}
-
-            </tbody>
-          </table>
-        </div>
-
-        {/* =================================
-            PAGINATION
-        ================================= */}
-
-        <footer
-          className="
-            mt-3 flex flex-wrap
-            items-center justify-between
-            gap-2 text-[11px]
-            text-neutral-500
-          "
-        >
-          <span>
-            Showing{" "}
-
-            {filtered.length
-              ? start + 1
-              : 0}
-
-            {" – "}
-
-            {Math.min(
-              start + pageSize,
-              filtered.length
-            )}
-
-            {" of "}
-
-            {filtered.length} Staff
-          </span>
-
-          <div className="flex items-center gap-2">
-
-            <button
-              type="button"
-              disabled={currentPage <= 1}
-              onClick={() =>
-                setPage(currentPage - 1)
-              }
-              aria-label="Previous page"
-              className={action}
-            >
-              <ChevronLeft size={16} />
-            </button>
-
-            <span
-              className="
-                min-w-14 text-center
-                font-medium tabular-nums
-              "
-            >
-              {currentPage} / {totalPages}
-            </span>
-
-            <button
-              type="button"
-              disabled={
-                currentPage >= totalPages
-              }
-              onClick={() =>
-                setPage(currentPage + 1)
-              }
-              aria-label="Next page"
-              className={action}
-            >
-              <ChevronRight size={16} />
-            </button>
-
-          </div>
-
-        </footer>
-
-      </section>
-
-      {/* =================================
-          EDIT STAFF DIALOG
-      ================================= */}
-
-      {editing && (
-        <StaffForm
-          key={editing.id}
-          staff={editing}
-          onSave={saveStaff}
-          onClose={() => {
-            if (!pendingRef.current) {
-              setEditing(null);
-            }
-          }}
-        />
-      )}
-
-      {deleting && (
-        <DeleteStaffDialog
-          key={deleting.id}
-          staff={deleting}
-          busy={deleteBusy}
-          error={deleteError}
-          uncertain={deleteUncertain}
-          onClose={closeDelete}
-          onConfirm={handleDeleteStaff}
-        />
-      )}
-
-      {/* =================================
-          VIEW STAFF DETAILS DIALOG
-      ================================= */}
-
-      <dialog
-        ref={detailRef}
-        aria-label="Staff Details"
-        onCancel={(event) => {
-          event.preventDefault();
-          closeView();
-        }}
-        className="
-          fixed inset-0 m-auto
-          max-h-[90dvh] w-[94vw]
-          max-w-xl overflow-y-auto
-          rounded-2xl bg-white
-          p-0 text-neutral-900
-          shadow-2xl
-          backdrop:bg-black/50
-          backdrop:backdrop-blur-sm
-          dark:bg-neutral-900
-          dark:text-neutral-100
-        "
-      >
-
-        {viewing && (
-          <>
-
-            {/* DIALOG HEADER */}
-
-            <header
-              className="
-                sticky top-0 z-20
-                flex items-center
-                justify-between
-                border-b
-                border-neutral-500/10
-                bg-white/95
-                px-4 py-3
-                backdrop-blur-xl
-                dark:bg-neutral-900/95
-              "
-            >
-              <h2
-                className="
-                  flex items-center gap-2
-                  text-sm font-semibold
-                "
-              >
-                <Users
-                  size={17}
-                  className="text-blue-500"
-                />
-
-                Staff Details
-              </h2>
-
-              <button
-                type="button"
-                onClick={closeView}
-                aria-label="Close staff details"
-                className={action}
-              >
-                <X size={18} />
-              </button>
-            </header>
-
-            <div className="space-y-4 p-4">
-
-              {/* =================================
-                  STAFF PROFILE PHOTO
-              ================================= */}
-
-              <section
-                className="
-                  relative overflow-hidden
-                  rounded-xl
-                  bg-gradient-to-br
-                  from-blue-500/10
-                  via-violet-500/5
-                  to-cyan-500/10
-                  p-5
-                "
-              >
-                <div
-                  className="
-                    pointer-events-none
-                    absolute -right-12 -top-12
-                    size-44 rounded-full
-                    bg-blue-500/10 blur-3xl
-                  "
-                />
-
-                <div
-                  className="
-                    relative flex flex-col
-                    items-center text-center
-                  "
-                >
-                  <div className="relative">
-
-                    <StaffAvatar
-                      key={`${viewing.id}:${viewing.imageUrl ?? ""}`}
-                      name={viewing.fullName}
-                      imageUrl={viewing.imageUrl}
-                      size={112}
-                      className="
-                        shadow-xl
-                        ring-4 ring-blue-500/15
-                      "
-                    />
-
-                    <span
-                      className={`
-                        absolute bottom-1 right-1
-                        size-4 rounded-full
-                        border-2 border-white
-                        dark:border-neutral-900
-                        ${
-                          statusOf(viewing) ===
-                          "ACTIVE"
-                            ? "bg-emerald-500"
-                            : statusOf(viewing) ===
-                                "INACTIVE"
-                              ? "bg-red-500"
-                              : "bg-neutral-500"
-                        }
-                      `}
-                    />
-
-                  </div>
-
-                  <h3 className="mt-4 text-lg font-semibold">
-                    {viewing.fullName}
-                  </h3>
-
-                  <p className="mt-1 text-xs text-neutral-500">
-                    {viewing.email || "—"}
-                  </p>
-
-                  <div
-                    className="
-                      mt-3 flex flex-wrap
-                      items-center
-                      justify-center gap-2
-                    "
-                  >
-
-                    <span
-                      className="
-                        rounded-md
-                        bg-blue-500/10
-                        px-2.5 py-1
-                        font-mono text-xs
-                        text-blue-500
-                      "
-                    >
-                      ID: {viewing.staffId ?? "—"}
-                    </span>
-
-                    <span
-                      className={`
-                        rounded-md
-                        px-2.5 py-1 text-xs
-                        ${getRoleColor(
-                          roleOf(viewing)
-                        )}
-                      `}
-                    >
-                      {roleOf(viewing)}
-                    </span>
-
-                    <span
-                      className={`
-                        rounded-md
-                        px-2.5 py-1 text-xs
-                        ${
-                          statusOf(viewing) ===
-                          "ACTIVE"
-                            ? "bg-emerald-500/10 text-emerald-500"
-                            : statusOf(viewing) ===
-                                "INACTIVE"
-                              ? "bg-red-500/10 text-red-500"
-                              : "bg-neutral-500/10 text-neutral-500"
-                        }
-                      `}
-                    >
-                      {statusOf(viewing)}
-                    </span>
-
-                  </div>
-
-                </div>
-              </section>
-
-              {/* =================================
-                  PERSONAL INFORMATION
-              ================================= */}
-
-              <section className="space-y-2">
-
-                <h3 className="text-xs font-semibold">
-                  Personal Information
-                </h3>
-
-                <div className="rounded-xl bg-neutral-500/5 px-3">
-
-                  {[
-                    ["Full Name", viewing.fullName],
-                    ["Email", viewing.email],
-                    ["Phone", viewing.phone],
-                    ["NRC", viewing.nrc],
-                    [
-                      "Date of Birth",
-                      viewing.dateOfBirth,
-                    ],
-                    ["Address", viewing.address],
-                  ].map(([label, value]) => (
-                    <div
-                      key={label}
-                      className="
-                        flex items-start
-                        justify-between gap-3
-                        border-b
-                        border-neutral-500/10
-                        py-2.5 text-xs
-                        last:border-0
-                      "
-                    >
-                      <span className="shrink-0 text-neutral-500">
-                        {label}
-                      </span>
-
-                      <span className="break-words text-right font-medium">
-                        {value || "—"}
-                      </span>
-                    </div>
-                  ))}
-
-                </div>
-              </section>
-
-              {/* =================================
-                  WORK INFORMATION
-              ================================= */}
-
-              <section className="space-y-2">
-
-                <h3 className="text-xs font-semibold">
-                  Work Information
-                </h3>
-
-                <div className="rounded-xl bg-neutral-500/5 px-3">
-
-                  {[
-                    ["Staff ID", viewing.staffId],
-                    ["Shop Code", viewing.shopCode],
-                    ["Role", viewing.role],
-                    ["Branch", viewing.branch],
-                    ["Status", viewing.status],
-                    ["Start Date", viewing.startDate],
-                    [
-                      "Salary",
-                      viewing.salary == null
-                        ? "—"
-                        : money(viewing.salary),
-                    ],
-                  ].map(([label, value]) => (
-                    <div
-                      key={label}
-                      className="
-                        flex items-start
-                        justify-between gap-3
-                        border-b
-                        border-neutral-500/10
-                        py-2.5 text-xs
-                        last:border-0
-                      "
-                    >
-                      <span className="shrink-0 text-neutral-500">
-                        {label}
-                      </span>
-
-                      <span className="break-words text-right font-medium">
-                        {value ?? "—"}
-                      </span>
-                    </div>
-                  ))}
-
-                </div>
-
-              </section>
-
-              {/* =================================
-                  EMERGENCY CONTACT
-              ================================= */}
-
-              <section className="space-y-2">
-
-                <h3 className="text-xs font-semibold">
-                  Emergency & Notes
-                </h3>
-
-                <div className="rounded-xl bg-neutral-500/5 px-3">
-
-                  {[
-                    [
-                      "Emergency Contact",
-                      viewing.emergencyContact,
-                    ],
-                    [
-                      "Emergency Phone",
-                      viewing.emergencyPhone,
-                    ],
-                    ["Note", viewing.note],
-                  ].map(([label, value]) => (
-                    <div
-                      key={label}
-                      className="
-                        flex items-start
-                        justify-between gap-3
-                        border-b
-                        border-neutral-500/10
-                        py-2.5 text-xs
-                        last:border-0
-                      "
-                    >
-                      <span className="shrink-0 text-neutral-500">
-                        {label}
-                      </span>
-
-                      <span className="whitespace-pre-wrap break-words text-right font-medium">
-                        {value || "—"}
-                      </span>
-                    </div>
-                  ))}
-
-                </div>
-
-              </section>
-
+      {/* Wide displays keep a compact table; phones and small tablets use cards. */}
+      <div className="hidden min-w-0 overflow-x-auto lg:block">
+        <table className="w-full min-w-[850px] text-left text-sm">
+          <thead className="border-y border-bl-border bg-bl-accent/35 text-xs text-bl-muted"><tr>{["စဉ်","ဝန်ထမ်း","ဝန်ထမ်း ID","ဖုန်း","ရာထူး","ဌာနခွဲ","အခြေအနေ","လုပ်ဆောင်ရန်"].map(label=><th key={label} scope="col" className="whitespace-nowrap px-2 py-3 font-medium">{label}</th>)}</tr></thead>
+          <tbody className="divide-y divide-bl-border">
+            {visibleStaff.map((item,i)=><tr key={item.id} className="transition-colors hover:bg-bl-accent/20"><td className="px-2 py-3 text-xs tabular-nums text-bl-muted">{start+i+1}</td><td className="px-2 py-3">{profile(item)}</td><td className="px-2 py-3"><span className="rounded-lg bl-selected px-2 py-1 font-mono text-xs text-bl-blue">{item.staffId??"—"}</span></td><td className="whitespace-nowrap px-2 py-3 text-xs tabular-nums">{item.phone||"—"}</td><td className="px-2 py-3">{roleBadge(item)}</td><td className="max-w-32 break-words px-2 py-3 text-xs text-bl-muted">{item.branch||"—"}</td><td className="px-2 py-3">{statusBadge(item)}</td><td className="px-2 py-3">{rowActions(item)}</td></tr>)}
+            {!visibleStaff.length&&<tr><td colSpan={8}>{empty}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2 lg:hidden">
+        {visibleStaff.map(item=><article key={item.id} className="min-w-0 rounded-xl bl-panel p-3">
+          <div className="flex flex-wrap items-start justify-between gap-2">{profile(item)}{statusBadge(item)}</div>
+          <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 border-y border-bl-border py-3 text-xs"><div className="min-w-0"><p className="text-bl-muted">ဝန်ထမ်း ID</p><p className="mt-1 break-words font-mono text-bl-blue">{item.staffId??"—"}</p></div><div className="min-w-0"><p className="text-bl-muted">ရာထူး</p><div className="mt-1">{roleBadge(item)}</div></div><div className="min-w-0"><p className="text-bl-muted">ဖုန်းနံပါတ်</p><p className="mt-1 break-words">{item.phone||"—"}</p></div><div className="min-w-0"><p className="text-bl-muted">ဌာနခွဲ</p><p className="mt-1 break-words">{item.branch||"—"}</p></div></div>
+          <div className="mt-3">{rowActions(item)}</div>
+        </article>)}
+        {!visibleStaff.length&&<div className="sm:col-span-2">{empty}</div>}
+      </div>
+
+      <footer className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-bl-border pt-3 text-xs text-bl-muted">
+        <span>{filtered.length?count(start+1):"0"} – {count(Math.min(start+pageSize,filtered.length))} / {count(filtered.length)} ဦး</span>
+        <div className="flex items-center gap-2"><button type="button" disabled={currentPage<=1} onClick={()=>setPage(currentPage-1)} aria-label="ယခင်စာမျက်နှာ" className={action}><ChevronLeft size={18}/></button><span className="min-w-16 text-center font-semibold tabular-nums text-bl-ink">{currentPage} / {totalPages}</span><button type="button" disabled={currentPage>=totalPages} onClick={()=>setPage(currentPage+1)} aria-label="နောက်စာမျက်နှာ" className={action}><ChevronRight size={18}/></button></div>
+      </footer>
+    </section>
+
+    {editing&&<StaffForm key={editing.id} staff={editing} onSave={saveStaff} onClose={()=>{if(!pendingRef.current)setEditing(null);}}/>}
+    {deleting&&<DeleteStaffDialog key={deleting.id} staff={deleting} busy={deleteBusy} error={deleteError} uncertain={deleteUncertain} onClose={closeDelete} onConfirm={handleDeleteStaff}/>}
+
+    <dialog ref={detailRef} aria-label="ဝန်ထမ်းအသေးစိတ်" onCancel={event=>{event.preventDefault();closeView();}} className="fixed inset-0 m-auto max-h-[90dvh] w-[94vw] max-w-2xl overflow-y-auto rounded-2xl border border-bl-border bg-bl-surface p-0 text-bl-ink shadow-bl-glass backdrop:bg-black/50 backdrop:backdrop-blur-sm">
+      {viewing&&<>
+        <header className="sticky top-0 z-10 flex items-center justify-between gap-3 border-b border-bl-border bg-bl-surface px-4 py-3"><h2 className="flex items-center gap-2 font-semibold"><Users size={19} className="text-bl-blue"/> ဝန်ထမ်းအသေးစိတ်</h2><button type="button" onClick={closeView} aria-label="အသေးစိတ် ပိတ်ရန်" className={action}><X size={19}/></button></header>
+        <div className="space-y-4 p-4">
+          <section className="relative isolate overflow-hidden rounded-2xl bl-selected p-5">
+            <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-16 -z-10 size-48 rounded-full bg-bl-blue/20 blur-3xl"/>
+            <div className="flex flex-wrap items-center gap-4">
+              <StaffAvatar key={viewing.id+":"+(viewing.imageUrl??"")} name={viewing.fullName} imageUrl={viewing.imageUrl} size={96} className="ring-4 ring-bl-border"/>
+              <div className="min-w-0 flex-1"><h3 className="break-words text-xl font-bold">{viewing.fullName}</h3><p className="mt-1 break-words text-sm text-bl-muted">{viewing.email||"—"}</p><div className="mt-3 flex flex-wrap gap-2"><span className="rounded-lg bl-field px-2 py-1 font-mono text-xs text-bl-blue">ID: {viewing.staffId??"—"}</span>{roleBadge(viewing)}{statusBadge(viewing)}</div></div>
             </div>
-
-            {/* =================================
-                DIALOG FOOTER
-            ================================= */}
-
-            <footer
-              className="
-                sticky bottom-0
-                flex flex-wrap items-center
-                justify-end gap-2
-                border-t
-                border-neutral-500/10
-                bg-white/95
-                px-4 py-3
-                backdrop-blur-xl
-                dark:bg-neutral-900/95
-              "
-            >
-              <button
-                type="button"
-                onClick={closeView}
-                className="
-                  rounded-lg
-                  bg-neutral-500/10
-                  px-4 py-2
-                  text-xs font-medium
-                  hover:bg-neutral-500/20
-                "
-              >
-                Close
-              </button>
-
-              {canPrintCard(viewing) && (
-                <Link
-                  href={cardHref(viewing)}
-                  onClick={closeView}
-                  className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-amber-500/10 px-3 text-xs font-semibold text-amber-700 hover:bg-amber-500/20 dark:text-amber-400"
-                >
-                  <ContactRound size={17} />
-                  Staff Card
-                </Link>
-              )}
-
-              <button
-                type="button"
-                disabled={busy || deleteUncertain || !canDeleteStaff(viewing)}
-                onClick={() => {
-                  const selected = viewing;
-                  closeView();
-                  openDelete(selected);
-                }}
-                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-lg bg-red-500/10 px-3 text-xs font-semibold text-red-600 hover:bg-red-500/20 disabled:opacity-40 dark:text-red-400"
-              >
-                <Trash2 size={16} />
-                Delete Staff
-              </button>
-
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  const selected = viewing;
-
-                  closeView();
-
-                  openEdit(selected);
-                }}
-                className="
-                  flex items-center gap-2
-                  rounded-lg bg-blue-600
-                  px-4 py-2
-                  text-xs font-medium
-                  text-white
-                  hover:bg-blue-700
-                  disabled:opacity-50
-                "
-              >
-                <Pencil size={14} />
-
-                Edit Staff
-              </button>
-            </footer>
-
-          </>
-        )}
-
-      </dialog>
-
-      {/* =================================
-          FOOTER
-      ================================= */}
-
-      <p className="text-right text-[10px] text-neutral-500">
-        Binhlaig Shop · Staff Management
-      </p>
-
-    </main>
-  );
+          </section>
+          <div className="grid items-start gap-4 sm:grid-cols-2">
+            {info("ကိုယ်ရေးအချက်အလက်",[["အမည်",viewing.fullName],["အီးမေးလ်",viewing.email],["ဖုန်းနံပါတ်",viewing.phone],["မှတ်ပုံတင်",viewing.nrc],["မွေးသက္ကရာဇ်",viewing.dateOfBirth],["နေရပ်လိပ်စာ",viewing.address]])}
+            {info("အလုပ်အကိုင် အချက်အလက်",[["ဝန်ထမ်း ID",viewing.staffId],["ဆိုင်ကုဒ်",viewing.shopCode],["ရာထူး",roleLabel(roleOf(viewing))],["ဌာနခွဲ",viewing.branch],["အခြေအနေ",statusLabel(statusOf(viewing))],["စတင်သည့်ရက်",viewing.startDate],["လစာ",viewing.salary==null?"—":money(viewing.salary)]])}
+          </div>
+          {info("အရေးပေါ် ဆက်သွယ်ရန်နှင့် မှတ်ချက်",[["ဆက်သွယ်ရန်အမည်",viewing.emergencyContact],["အရေးပေါ်ဖုန်း",viewing.emergencyPhone],["မှတ်ချက်",viewing.note]])}
+        </div>
+        <footer className="sticky bottom-0 flex flex-wrap justify-end gap-2 border-t border-bl-border bg-bl-surface px-4 py-3">
+          <button type="button" onClick={closeView} className={button+" bl-field"}>ပိတ်ရန်</button>
+          {canPrintCard(viewing)&&<Link href={cardHref(viewing)} onClick={closeView} className={button+" bl-field text-bl-warning"}><ContactRound size={17}/> ဝန်ထမ်းကတ်</Link>}
+          <button type="button" disabled={busy||deleteUncertain||!canDeleteStaff(viewing)} onClick={()=>{const selected=viewing;closeView();openDelete(selected);}} className={button+" bl-field text-bl-danger"}><Trash2 size={17}/> ဖျက်သိမ်းရန်</button>
+          <button type="button" disabled={busy} onClick={()=>{const selected=viewing;closeView();openEdit(selected);}} className={button+" bl-action"}><Pencil size={17}/> ပြင်ဆင်ရန်</button>
+        </footer>
+      </>}
+    </dialog>
+  </div>;
 }

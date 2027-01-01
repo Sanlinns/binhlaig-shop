@@ -1,6 +1,6 @@
+import BinhlaigLogo from "@/components/branding/BinhlaigLogo";
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { connection } from "next/server";
 
@@ -114,7 +114,7 @@ function HomeHeader() {
     <header
       className="
         relative z-20
-        border-b border-slate-200/70
+        border-b border-bl-border/70
         bg-white/60 backdrop-blur-xl
         dark:border-white/[0.07]
         dark:bg-[#050b19]/70
@@ -141,8 +141,7 @@ function HomeHeader() {
               bg-white shadow-sm
             "
           >
-            <Image
-              src="/shopLogo.jpg"
+            <BinhlaigLogo
               alt="Binhlaig Shop Logo"
               fill
               sizes="44px"
@@ -298,13 +297,13 @@ function DashboardPreview() {
       <div
         className="
           relative overflow-hidden rounded-[24px]
-          border border-slate-200/80
-          bg-white/90 p-4
+          border border-bl-border/80
+          bg-bl-glass p-4
           shadow-[0_25px_80px_rgba(15,23,42,0.12)]
           backdrop-blur-xl
           sm:p-5
-          dark:border-white/10
-          dark:bg-[#0c1526]/90
+          
+          
           dark:shadow-[0_25px_80px_rgba(0,0,0,0.35)]
         "
       >
@@ -361,7 +360,7 @@ function DashboardPreview() {
                   hover:-translate-y-1
                   sm:p-4
                   dark:border-white/[0.05]
-                  dark:bg-white/[0.035]
+                  dark:bg-bl-glass/40
                 "
               >
                 <div
@@ -411,7 +410,7 @@ function DashboardPreview() {
             border border-slate-100
             bg-slate-50/70 p-4
             dark:border-white/[0.06]
-            dark:bg-white/[0.025]
+            
           "
         >
           <div className="flex items-start justify-between">
@@ -672,14 +671,14 @@ function HomeHero() {
             className="
               group inline-flex h-14
               items-center justify-center gap-2
-              rounded-xl border border-slate-200
-              bg-white/60 px-5
+              rounded-xl border border-bl-border
+              bg-bl-glass px-5
               text-sm font-semibold
               transition-all duration-300
               hover:border-blue-500/30
               hover:bg-blue-500/5
-              dark:border-white/10
-              dark:bg-white/[0.03]
+              
+              
             "
           >
             Explore Features
@@ -873,15 +872,15 @@ function HomeFeatures() {
               className={`
                 group relative overflow-hidden
                 rounded-[22px]
-                border border-slate-200/70
-                bg-white/70 p-6
+                border border-bl-border/70
+                bg-bl-glass p-6
                 backdrop-blur-lg
                 transition-all duration-300
                 hover:-translate-y-1
                 hover:border-blue-500/20
                 hover:shadow-2xl
                 dark:border-white/[0.07]
-                dark:bg-white/[0.025]
+                
                 ${feature.glow}
               `}
             >
@@ -989,7 +988,7 @@ function HomeFooter() {
   return (
     <footer
       className="
-        border-t border-slate-200/70
+        border-t border-bl-border/70
         dark:border-white/[0.07]
       "
     >
@@ -1008,8 +1007,7 @@ function HomeFooter() {
               rounded-lg bg-white
             "
           >
-            <Image
-              src="/shopLogo.jpg"
+            <BinhlaigLogo
               alt="Binhlaig Shop"
               fill
               sizes="36px"
@@ -1051,9 +1049,7 @@ export default function HomePage() {
       className="
         relative isolate min-h-dvh
         overflow-x-hidden
-        bg-[#f8faff] text-slate-950
-        dark:bg-[#050b19]
-        dark:text-slate-100
+        bl-workspace bl-atmosphere
       "
     >
       {/* Background Effects */}

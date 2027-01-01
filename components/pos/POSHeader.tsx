@@ -1,11 +1,12 @@
 "use client";
 
+import BinhlaigLogo from "@/components/branding/BinhlaigLogo";
 import {
   useEffect,
   useState,
 } from "react";
 
-import Image from "next/image";
+import { useTheme } from "next-themes";
 
 import {
   UserRound,
@@ -15,6 +16,8 @@ import {
   Wifi,
   WifiOff,
   Timer,
+  Sun,
+  Moon,
 } from "lucide-react";
 
 import type {
@@ -24,8 +27,6 @@ import type {
 /* ========================================
    CONFIGURATION
 ======================================== */
-
-const BRAND_LOGO = "/bg_darkmode.png";
 
 /* ========================================
    TYPES
@@ -46,10 +47,8 @@ const actionClass = `
   items-center justify-center
   gap-2 rounded-xl px-3
   text-sm font-semibold
-  bg-neutral-100
-  hover:bg-neutral-200
-  dark:bg-white/5
-  dark:hover:bg-white/10
+  bg-bl-accent text-bl-ink
+  hover:bg-bl-blue/20
   active:scale-95
   transition-all
 `;
@@ -62,6 +61,7 @@ export default function POSHeader({
   staff,
   onLock,
 }: Props) {
+  const { resolvedTheme, setTheme } = useTheme();
   const [online, setOnline] =
     useState<boolean | null>(null);
 
@@ -180,10 +180,7 @@ export default function POSHeader({
     <header
       className="
         shrink-0 space-y-2
-        rounded-xl bg-white
-        p-3 ring-1 ring-black/5
-        dark:bg-neutral-900
-        dark:ring-white/10
+        rounded-2xl bl-panel p-3
         print:hidden
       "
     >
@@ -209,8 +206,7 @@ export default function POSHeader({
               sm:size-14
             "
           >
-            <Image
-              src={BRAND_LOGO}
+            <BinhlaigLogo
               alt="Binhlaig Logo"
               fill
               sizes="56px"
@@ -251,7 +247,7 @@ export default function POSHeader({
                 dark:text-neutral-400
               "
             >
-              Retail Register
+              ငွေရှင်းစက်
             </p>
 
           </div>
@@ -289,10 +285,10 @@ export default function POSHeader({
             )}
 
             {online === null
-              ? "Checking..."
+              ? "စစ်ဆေးနေသည်..."
               : online
-                ? "Network Online"
-                : "Offline"}
+                ? "လိုင်းချိတ်ဆက်ထားသည်"
+                : "လိုင်းပြတ်နေသည်"}
           </div>
 
           {/* AUTO LOCK STATUS */}
@@ -306,7 +302,7 @@ export default function POSHeader({
           >
             <Timer size={17} />
 
-            Auto Lock 2 min
+            ၂ မိနစ် မသုံးလျှင် လော့ခ်ချမည်
           </div>
         </div>
 
@@ -410,6 +406,13 @@ export default function POSHeader({
             </div>
           </div>
 
+          <button type="button" aria-label="အလင်း / အမှောင် ပြောင်းရန်"
+            className={actionClass}
+            onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")}>
+            <Moon size={20} className="dark:hidden" aria-hidden="true"/>
+            <Sun size={20} className="hidden dark:block" aria-hidden="true"/>
+          </button>
+
           {/* =================================
               FULLSCREEN BUTTON
           ================================= */}
@@ -467,7 +470,7 @@ export default function POSHeader({
             <LockKeyhole size={20} />
 
             <span className="hidden sm:inline">
-              Lock POS
+              လော့ခ်ချရန်
             </span>
           </button>
 
@@ -494,4 +497,4 @@ export default function POSHeader({
       )}
     </header>
   );
-}
+} 

@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { AlertCircle, RefreshCw } from "lucide-react";
+import Loading from "@/app/dashboard/reports/loading";
 import type { ShopReport } from "@/lib/reports/server";
 import ShopReports from "./ShopReports";
 
@@ -38,13 +41,14 @@ function RequestReport({ query }: { query: string }) {
         const message = response.status === 403 ? "အစီရင်ခံစာကြည့်ခွင့် မရှိပါ။"
           : response.status === 400 ? "ရက်ရွေးချယ်မှု ပြန်စစ်ပါ။"
           : "အစီရင်ခံစာ ရယူ၍မရပါ။";
+        setData(null);
         setError(message + " HTTP " + response.status + " · " + (result?.code || "INVALID_RESPONSE"));
         return;
       }
       setData(result);
     }
     refresh().catch(() => {
-      if (!signal.aborted) setError("ကွန်ရက်ချိတ်ဆက်မှု စစ်ဆေးပါ။");
+      if (!signal.aborted) { setData(null); setError("ကွန်ရက်ချိတ်ဆက်မှု စစ်ဆေးပါ။"); }
     }).finally(() => { if (!signal.aborted) setBusy(false); });
     return () => controller.abort();
   }, [query, revision]);
@@ -55,11 +59,17 @@ function RequestReport({ query }: { query: string }) {
     setBusy(true);
     setRevision(v => v + 1);
   }
-  if (error) return <div role="alert" className="space-y-4 p-6">
-    <p>{error}</p>
-    <button className="rounded-xl bg-indigo-600 px-4 py-3 text-white" onClick={retry}>ပြန်ကြိုးစားရန်</button>
-    <a className="ml-4 underline" href="/dashboard/reports">၇ ရက်စာ ကြည့်ရန်</a>
-  </div>;
-  if (!data) return <p className="p-6" role="status">အရောင်းစာရင်း ရယူနေပါသည်…</p>;
+  if (error) return <section role="alert" className="rounded-2xl bl-surface-frame p-5 text-bl-ink">
+    <div className="flex items-start gap-3">
+      <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-bl-danger/10 text-bl-danger"><AlertCircle size={21}/></span>
+      <div><h1 className="font-semibold">အစီရင်ခံစာ ဖွင့်၍မရပါ။</h1><p className="mt-2 break-words text-sm text-bl-muted">{error}</p></div>
+    </div>
+    <div className="mt-4 flex flex-wrap gap-2">
+      <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-xl bl-action px-4 text-sm font-medium" onClick={retry}><RefreshCw size={17}/> ပြန်ကြိုးစားရန်</button>
+      <Link className="inline-flex min-h-11 items-center rounded-xl bl-field px-4 text-sm text-bl-blue" href="/dashboard/reports">၇ ရက်စာ ကြည့်ရန်</Link>
+    </div>
+  </section>;
+  if (!data) return <Loading/>;
   return <ShopReports key={data.days[data.days.length-1].date} data={data} busy={busy} refresh={retry}/>;
 }
+

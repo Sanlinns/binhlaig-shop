@@ -1,5 +1,6 @@
 "use client";
 
+import BinhlaigLogo from "@/components/branding/BinhlaigLogo";
 import {
   useState,
   useRef,
@@ -9,7 +10,6 @@ import {
 
 import {
   Camera, SwitchCamera, X,
-  Store,
   LockKeyhole,
   ScanLine,
   UserRound,
@@ -94,10 +94,7 @@ export default function POSLockScreen({
       className="
         fixed inset-0 z-[100]
         flex flex-col overflow-y-auto
-        bg-neutral-50
-        text-neutral-950
-        dark:bg-neutral-950
-        dark:text-neutral-100
+        bl-workspace
       "
     >
       {/* Header */}
@@ -105,19 +102,19 @@ export default function POSLockScreen({
         className="
           flex shrink-0 items-center
           justify-between border-b
-          border-neutral-200
+          border-bl-border
           px-5 py-4
-          dark:border-white/10
         "
       >
         <div className="flex items-center gap-3">
-          <div
-            className="
-              grid size-11 place-items-center
-              rounded-xl bg-blue-600 text-white
-            "
-          >
-            <Store size={23} />
+          <div className="flex size-12 shrink-0 items-center justify-center sm:size-14">
+            <BinhlaigLogo
+              alt=""
+              width={56}
+              height={56}
+              draggable={false}
+              className="size-full select-none object-contain"
+            />
           </div>
 
           <div>
@@ -155,10 +152,7 @@ export default function POSLockScreen({
           className="
             w-full max-w-[760px]
             space-y-6 rounded-3xl
-            bg-white p-5 shadow-sm
-            ring-1 ring-neutral-200
-            dark:bg-neutral-900
-            dark:ring-white/10
+            bl-surface-frame p-5
             sm:p-8
           "
         >

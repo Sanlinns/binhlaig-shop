@@ -1,5 +1,6 @@
 "use client";
 
+import BinhlaigLogo from "@/components/branding/BinhlaigLogo";
 import { useEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
 import { ArrowLeft, Camera, Search, ScanLine, RefreshCw, History, PackageSearch, AlertCircle, Loader2 } from "lucide-react";
@@ -115,7 +116,7 @@ export default function ProductChecker() {
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <Link href="/dashboard/products" aria-label="Back to products" className={`${button} border border-neutral-200 bg-white !px-3 dark:border-white/10 dark:bg-neutral-900`}><ArrowLeft size={20}/></Link>
-          <div><h1 className="text-xl font-bold sm:text-2xl">Product Checker</h1><p className="text-xs text-neutral-500 dark:text-neutral-400">Binhlaig Smart Retail · Price & Stock</p></div>
+          <BinhlaigLogo alt="" width={36} height={36} className="size-9 shrink-0 rounded-lg object-contain"/><div><h1 className="text-xl font-bold sm:text-2xl">Product Checker</h1><p className="text-xs text-neutral-500 dark:text-neutral-400">Binhlaig Smart Retail · Price & Stock</p></div>
         </div>
         <button type="button" disabled={loading || expired} onClick={() => void refresh()} className={`${button} border border-neutral-200 bg-white dark:border-white/10 dark:bg-neutral-900`}><RefreshCw size={17} className={loading ? "animate-spin" : ""}/> Refresh</button>
       </header>
